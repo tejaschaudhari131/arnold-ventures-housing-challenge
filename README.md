@@ -41,11 +41,15 @@ The same three tags appear as badges in the app, on each line of "Show the math,
 Start with Python 3.11 or 3.12, Node.js (tested with 24), and Bash on `PATH`.
 On Windows use Git Bash, not the WSL launcher. From a clean checkout run
 `make reproduce` on Linux/macOS or `python scripts\reproduce.py` in PowerShell.
-This creates `.venv`, installs the Python dependencies, runs the tests and Ruff,
+This creates `.venv`, installs the Python dependencies and Playwright Chromium,
+runs Ruff, the default test suite and the judge-path browser tests,
 writes the three Screening reports under `output/`, and regenerates both
 2,000-draw Lab files under `data/cache/lab/`. It checks the published numbers
 and input fingerprints, then compares all regenerated fields except the run date
 to the committed samples. It does not refresh source data or overwrite samples.
+On minimal Linux systems, install Chromium's system libraries first (CI uses
+Ubuntu 24.04 and `python -m playwright install --with-deps chromium`). The
+reproduction command itself does not request administrator permissions.
 
 For just the numbers guard after setup, run `.venv/bin/python -m scripts.check_numbers`
 or `.\.venv\Scripts\python.exe -m scripts.check_numbers` on Windows. To start the
