@@ -22,6 +22,7 @@
   var scenarioId = "combined";
   var studioDepth = "briefing";
   var parameters = [];
+  var completionRatios = {};
   var overrides = {};
   var reformOn = { adu: true, missing_middle: true, tod: true, parking: true, fees: true };
   var initialCountyFips = null;
@@ -291,8 +292,20 @@
     return '<abbr class="tag ' + key + '" title="' + escapeHtml(LEGEND[key]) + '">' + key + "</abbr>";
   }
 
-  function tagged(value, tag, formatter) {
-    return '<span class="num">' + formatter(value) + badge(tag) + "</span>";
+  function bound(path, text) {
+    return '<span data-bind="' + escapeHtml(path) + '">' + escapeHtml(text) + "</span>";
+  }
+
+  function tagged(value, tag, formatter, path) {
+    return '<span class="num" data-bind="' + escapeHtml(path) + '">' + formatter(value) + badge(tag) + "</span>";
+  }
+
+  function scenarioNumber(id, field, formatter) {
+    return tagged(result.scenarios[id][field], "calculated", formatter || integer, "scenarios." + id + "." + field);
+  }
+
+  function countyNumber(county, column) {
+    return tagged(county[column], tagOf(county, column), integer, "counties." + county.fips + "." + column);
   }
 
   function tagOf(node, key, fallback) {
@@ -698,6 +711,7 @@
         title.textContent = spec.label;
         var value = document.createElement("span");
         var current = sliderValue(spec);
+        value.setAttribute("data-bind", "parameters." + spec.name);
         value.innerHTML = escapeHtml(formatSetting(spec, current)) + badge("assumed");
         label.appendChild(title);
         label.appendChild(value);
@@ -757,13 +771,16 @@
     var lift = result.scenarios.combined.lift_pct;
     var lotTag = tagOf(result, "lot_feasible_share", "assumed");
     var pack = result.scenarios.combined.incremental_completions;
-    var answer = "In " + result.name + " over five years, the package adds " +
-      integer(pack) + " homes on top of " + integer(result.baseline_completions_5yr) + " expected.";
+    var packHtml = bound("scenarios.combined.incremental_completions", integer(pack));
+    var baseHtml = bound("baseline_completions_5yr", integer(result.baseline_completions_5yr));
+    var answer = "In " + escapeHtml(result.name) + " over five years, the package adds " +
+      packHtml + " homes on top of " + baseHtml + " expected.";
     var hasRange = heroBand && isFinite(Number(heroBand.p10)) && isFinite(Number(heroBand.p90));
     var joiner = hasRange && (Number(heroBand.p10) <= 0 || Number(heroBand.p90) <= 0) ? " to " : "–";
     var rangeLine = hasRange
-      ? '<p class="range-hero">Likely ' + integer(heroBand.p10) + joiner + integer(heroBand.p90) +
-        ' extra homes <span class="range-kicker">(10th–90th percentile · ' + integer(heroBand.draws) + " draws)</span></p>"
+      ? '<p class="range-hero">Likely ' + bound("monte_carlo.combined.p10", integer(heroBand.p10)) + joiner +
+        bound("monte_carlo.combined.p90", integer(heroBand.p90)) +
+        ' extra homes <span class="range-kicker">(10th–90th percentile · ' + bound("monte_carlo.combined.draws", integer(heroBand.draws)) + " draws)</span></p>"
       : '<p class="range-hero is-loading">' +
         (heroBandLoading ? "Sampling 80-draw assumption band…" : "Likely range unavailable") + "</p>";
     var funnelNote = window.StateframeFrame ? window.StateframeFrame.FUNNEL_UNAVAILABLE : "";
@@ -773,31 +790,30 @@
       '<span class="step-kicker">Live Statewide 5-Year Verdict</span>' +
       '<span class="model-badge screening">Screening Lens · Tier ' + escapeHtml(result.tier) + " · " + escapeHtml(result.code || stateCode) + "</span>" +
       "</div>" +
-      '<p class="headline-answer">' + escapeHtml(answer) + badge("calculated") + "</p>" +
+      '<p class="headline-answer">' + answer + badge("calculated") + "</p>" +
       rangeLine +
-      '<p class="middle-est">Middle estimate <span data-bind="scenarios.combined.incremental_completions">' +
-      integer(pack) + '</span> extra homes (' + escapeHtml(signedPercent(lift)) + '), on top of <span data-bind="baseline_completions_5yr">' +
-      integer(result.baseline_completions_5yr) + "</span> expected." +
+      '<p class="middle-est">Middle estimate ' + packHtml + " extra homes (" + bound("scenarios.combined.lift_pct", signedPercent(lift)) +
+      "), on top of " + baseHtml + " expected." +
       (funnelNote ? ' <span class="funnel-note">· ' + escapeHtml(funnelNote) + "</span>" : "") + "</p>" +
       "</div>" +
       card(
         "Baseline completions",
-        tagged(result.baseline_completions_5yr, tagOf(result, "baseline_completions_5yr"), integer),
+        tagged(result.baseline_completions_5yr, tagOf(result, "baseline_completions_5yr"), integer, "baseline_completions_5yr"),
         "Five-year homes completed if current permit pace continues."
       ) +
       card(
         "Package, net new",
-        tagged(pack, "calculated", integer),
+        scenarioNumber("combined", "incremental_completions"),
         signedPercent(lift) + " vs. baseline · Overlap removed."
       ) +
       card(
         "Walkshed",
-        tagged(result.walkshed_sqmi, tagOf(result, "walkshed_sqmi"), function (value) { return oneDecimal(value) + " sq mi"; }),
+        tagged(result.walkshed_sqmi, tagOf(result, "walkshed_sqmi"), function (value) { return oneDecimal(value) + " sq mi"; }, "walkshed_sqmi"),
         "Transit station area after overlap discount."
       ) +
       card(
         "Lot screen",
-        tagged(result.lot_feasible_share, lotTag, function (value) { return Math.round(value * 100) + "%"; }),
+        tagged(result.lot_feasible_share, lotTag, function (value) { return Math.round(value * 100) + "%"; }, "lot_feasible_share"),
         result.lot_feasible_note || "Feasible single-family lot share."
       );
   }
@@ -829,9 +845,6 @@
       var off = id !== "baseline" && id !== "combined" && !reformOn[id];
       article.className = "scenario-card" + (id === scenarioId ? " selected" : "") + (off ? " off" : "") +
         (id === "combined" ? " is-package-card" : "");
-      var before = result.baseline_completions_5yr;
-      var after = row.completions_5yr;
-      var net = id === "baseline" ? 0 : row.incremental_completions;
       var close = closeCallFor(id);
       var top = document.createElement("div");
       top.className = "card-top";
@@ -880,9 +893,9 @@
       var grid = document.createElement("div");
       grid.className = "ba";
       grid.innerHTML =
-        "<div><div class='k'>Before</div><div class='v'>" + tagged(before, "calculated", integer) + "</div></div>" +
-        "<div><div class='k'>After</div><div class='v'>" + tagged(after, "calculated", integer) + "</div></div>" +
-        "<div><div class='k'>Net new</div><div class='v net-highlight'>" + tagged(net, "calculated", integer) + "</div></div>";
+        "<div><div class='k'>Before</div><div class='v'>" + scenarioNumber("baseline", "completions_5yr") + "</div></div>" +
+        "<div><div class='k'>After</div><div class='v'>" + scenarioNumber(id, "completions_5yr") + "</div></div>" +
+        "<div><div class='k'>Net new</div><div class='v net-highlight'>" + scenarioNumber(id, "incremental_completions") + "</div></div>";
       article.appendChild(grid);
       titleBtn.setAttribute("aria-pressed", id === scenarioId ? "true" : "false");
       function choose() { selectScenario(id); }
@@ -907,8 +920,6 @@
       tr.tabIndex = 0;
       tr.setAttribute("role", "button");
       tr.setAttribute("aria-pressed", id === scenarioId ? "true" : "false");
-      var net = id === "baseline" ? "—" : integer(row.incremental_completions);
-      var lift = id === "baseline" ? "—" : signedPercent(row.lift_pct);
       var flag = "";
       if (row.close_call || (lastBand && lastBand.scenario === id && lastBand.crosses_zero)) {
         flag = ' <span class="badge-uncertain" title="The published assumption range includes both a gain and a loss.">Outcome uncertain</span>';
@@ -918,14 +929,12 @@
       else if (row.cap_binding) capLabel = " · capped";
       tr.innerHTML =
         "<td>" + escapeHtml(row.label) + capLabel + flag + "</td>" +
-        "<td>" + tagged(row.permits_5yr, "calculated", integer) + "</td>" +
-        "<td>" + tagged(row.completions_5yr, "calculated", integer) + "</td>" +
-        "<td>" + (id === "baseline" ? "—" : tagged(row.incremental_completions, "calculated", integer)) + "</td>" +
-        "<td>" + tagged(row.annualized_completions, "calculated", integer) + "</td>" +
-        "<td>" + (id === "baseline" ? "—" : tagged(row.lift_pct, "calculated", signedPercent)) + "</td>" +
+        "<td>" + scenarioNumber(id, "permits_5yr") + "</td>" +
+        "<td>" + scenarioNumber(id, "completions_5yr") + "</td>" +
+        "<td>" + (id === "baseline" ? "—" : scenarioNumber(id, "incremental_completions")) + "</td>" +
+        "<td>" + scenarioNumber(id, "annualized_completions") + "</td>" +
+        "<td>" + (id === "baseline" ? "—" : scenarioNumber(id, "lift_pct", signedPercent)) + "</td>" +
         "<td>" + escapeHtml(permitVintageText(result.meta)) + "</td>";
-      void net;
-      void lift;
       function choose() { selectScenario(id); }
       tr.addEventListener("click", choose);
       tr.addEventListener("keydown", function (event) {
@@ -941,28 +950,28 @@
     var extra = "<p class='plain'>" + escapeHtml(chosen.explanation) + "</p>";
     if (scenarioId === "combined") {
       var c = result.components;
-      extra += "<p>Inside the package: ADUs " + tagged(c.combined_adu, "calculated", integer) +
-        ", missing middle " + tagged(c.combined_mm, "calculated", integer) +
-        ", TOD " + tagged(c.combined_tod, "calculated", integer) +
-        ", parking " + tagged(c.combined_parking, "calculated", integer) +
-        ", fees " + tagged(c.combined_fees, "calculated", integer) +
+      extra += "<p>Inside the package: ADUs " + tagged(c.combined_adu, "calculated", integer, "components.combined_adu") +
+        ", missing middle " + tagged(c.combined_mm, "calculated", integer, "components.combined_mm") +
+        ", TOD " + tagged(c.combined_tod, "calculated", integer, "components.combined_tod") +
+        ", parking " + tagged(c.combined_parking, "calculated", integer, "components.combined_parking") +
+        ", fees " + tagged(c.combined_fees, "calculated", integer, "components.combined_fees") +
         ". Those five parts add to the package total. Fee and parking savings inside the zoning pro formas can make the package larger than the sum of the five reforms run alone.</p>";
       var standaloneCap = result.scenarios.missing_middle.capacity_completions;
       if (c.combined_mm > standaloneCap) {
-        extra += "<p>Package missing middle (" + tagged(c.combined_mm, "calculated", integer) +
-          ") can exceed standalone missing middle (" + tagged(standaloneCap, "calculated", integer) +
+        extra += "<p>Package missing middle (" + tagged(c.combined_mm, "calculated", integer, "components.combined_mm") +
+          ") can exceed standalone missing middle (" + scenarioNumber("missing_middle", "capacity_completions") +
           ") because the fee cut and market parking are in the package pro forma.</p>";
       }
     }
     if (scenarioId === "combined" && chosen.cap_binding) {
-      extra += "<p>Uncapped potential is " + tagged(chosen.uncapped_potential, "calculated", integer) +
+      extra += "<p>Uncapped potential is " + scenarioNumber("combined", "uncapped_potential") +
         " completions, before the absorption cap and the ADU stock ceiling.";
       if (chosen.absorption_cap_binding && capRoundsAboveZero(chosen.absorption_cap)) {
-        extra += " The binding absorption cap is " + tagged(chosen.absorption_cap, "calculated", integer) + ".";
+        extra += " The binding absorption cap is " + scenarioNumber("combined", "absorption_cap") + ".";
       }
       extra += "</p>";
     } else if (chosen.cap_binding) {
-      extra += "<p>Feasible capacity is " + tagged(chosen.capacity_completions, "calculated", integer) +
+      extra += "<p>Feasible capacity is " + scenarioNumber(scenarioId, "capacity_completions") +
         " completions. The five-year figure is the portion the absorption or adoption ceiling lets through.</p>";
     }
     if (chosen.close_call_reason) {
@@ -984,13 +993,13 @@
     var pack = result.scenarios.combined;
     var mm = result.components.combined_mm;
     var standaloneCap = result.scenarios.missing_middle.capacity_completions;
-    var html = "Uncapped potential for the package is " + tagged(pack.uncapped_potential, "calculated", integer) + ".";
+    var html = "Uncapped potential for the package is " + scenarioNumber("combined", "uncapped_potential") + ".";
     if (pack.absorption_cap_binding && capRoundsAboveZero(pack.absorption_cap)) {
-      html += " Where the absorption cap binds, that cap is " + tagged(pack.absorption_cap, "calculated", integer) + ".";
+      html += " Where the absorption cap binds, that cap is " + scenarioNumber("combined", "absorption_cap") + ".";
     }
     if (mm > standaloneCap) {
-      html += " Package missing middle (" + tagged(mm, "calculated", integer) +
-        ") can exceed standalone missing middle (" + tagged(standaloneCap, "calculated", integer) +
+      html += " Package missing middle (" + tagged(mm, "calculated", integer, "components.combined_mm") +
+        ") can exceed standalone missing middle (" + scenarioNumber("missing_middle", "capacity_completions") +
         ") because the fee cut and market parking are in the package pro forma.";
     }
     note.hidden = false;
@@ -1013,7 +1022,7 @@
         "<h3>" + (index + 1) + ". " + escapeHtml(step.title) + "</h3>" +
         '<p class="eq">' + escapeHtml(step.equation) + "</p>" +
         '<p class="eq">' + escapeHtml(step.substitution) + "</p>" +
-        '<p class="result">' + tagged(step.result, resultTag, integer) + " " + escapeHtml(step.unit) + "</p>" +
+        '<p class="result">' + tagged(step.result, resultTag, integer, "scenarios." + scenarioId + ".trace." + index + ".result") + " " + escapeHtml(step.unit) + "</p>" +
         (inputs ? "<ul>" + inputs + "</ul>" : "") +
         '<p class="why">' + escapeHtml(step.why) + "</p>";
       mathSteps.appendChild(article);
@@ -1035,13 +1044,7 @@
       tr.innerHTML =
         "<td>" + escapeHtml(county.name) + (county.value_imputed ? " *" : "") + flag + "</td>" +
         "<td>" + escapeHtml(county.context) + "</td>" +
-        "<td>" + tagged(county.baseline_completions, "calculated", integer) + "</td>" +
-        "<td>" + tagged(county.adu, "calculated", integer) + "</td>" +
-        "<td>" + tagged(county.missing_middle, "calculated", integer) + "</td>" +
-        "<td>" + tagged(county.tod, "calculated", integer) + "</td>" +
-        "<td>" + tagged(county.parking, "calculated", integer) + "</td>" +
-        "<td>" + tagged(county.fees, "calculated", integer) + "</td>" +
-        "<td>" + tagged(county.combined, "calculated", integer) + "</td>";
+        Object.keys(totals).map(function (key) { return "<td>" + countyNumber(county, key) + "</td>"; }).join("");
       tr.title = county.name + " median value is " + valueTag + ". " + (county.close_call_reason || "");
       tr.addEventListener("click", function () {
         selectedFips = county.fips;
@@ -1055,13 +1058,10 @@
     var foot = document.createElement("tr");
     foot.innerHTML =
       "<td>Sum (equals rounded state total)</td><td></td>" +
-      "<td>" + tagged(totals.baseline_completions, "calculated", integer) + "</td>" +
-      "<td>" + tagged(totals.adu, "calculated", integer) + "</td>" +
-      "<td>" + tagged(totals.missing_middle, "calculated", integer) + "</td>" +
-      "<td>" + tagged(totals.tod, "calculated", integer) + "</td>" +
-      "<td>" + tagged(totals.parking, "calculated", integer) + "</td>" +
-      "<td>" + tagged(totals.fees, "calculated", integer) + "</td>" +
-      "<td>" + tagged(totals.combined, "calculated", integer) + "</td>";
+      Object.keys(totals).map(function (key) {
+        var path = key === "baseline_completions" ? "baseline_completions_5yr" : "scenarios." + key + ".incremental_completions";
+        return "<td>" + tagged(totals[key], "calculated", integer, path) + "</td>";
+      }).join("");
     countyBody.appendChild(foot);
   }
 
@@ -1085,13 +1085,10 @@
 
   function renderBrief() {
     var chosen = result.scenarios[scenarioId];
-    var before = result.baseline_completions_5yr;
-    var after = chosen.completions_5yr;
-    var net = scenarioId === "baseline" ? 0 : chosen.incremental_completions;
     var assumptionRows = parameters.slice(0, 6).map(function (spec) {
       var current = sliderValue(spec);
       return "<tr><td>" + escapeHtml(spec.label) + "</td><td>" +
-        escapeHtml(formatSetting(spec, current)) + badge("assumed") + "</td><td>" +
+        bound("parameters." + spec.name, formatSetting(spec, current)) + badge("assumed") + "</td><td>" +
         escapeHtml(formatBand(spec.low, spec.high, spec)) + "</td></tr>";
     }).join("");
     var close = closeCallFor(scenarioId);
@@ -1101,15 +1098,15 @@
       "<h2>" + escapeHtml(result.name) + " · " + escapeHtml(chosen.label) + "</h2>" +
       "<p>" + escapeHtml(chosen.explanation) + "</p>" +
       '<div class="brief-grid">' +
-      "<div><div class='k'>Before</div><div class='v'>" + tagged(before, "calculated", integer) + "</div><p>Five-year completions, current rules.</p></div>" +
-      "<div><div class='k'>After</div><div class='v'>" + tagged(after, "calculated", integer) + "</div><p>Baseline plus this scenario.</p></div>" +
-      "<div><div class='k'>Net new</div><div class='v'>" + tagged(net, "calculated", integer) + "</div><p>Calculated addition over five years.</p></div>" +
+      "<div><div class='k'>Before</div><div class='v'>" + scenarioNumber("baseline", "completions_5yr") + "</div><p>Five-year completions, current rules.</p></div>" +
+      "<div><div class='k'>After</div><div class='v'>" + scenarioNumber(scenarioId, "completions_5yr") + "</div><p>Baseline plus this scenario.</p></div>" +
+      "<div><div class='k'>Net new</div><div class='v'>" + scenarioNumber(scenarioId, "incremental_completions") + "</div><p>Calculated addition over five years.</p></div>" +
       "</div>" +
       (close ? "<p><span class='badge-uncertain' title='The published assumption range includes both a gain and a loss.'>Outcome uncertain: under some assumptions this reform adds no homes.</span> " + escapeHtml(close) + "</p>" : "") +
       "<h3>Assumptions in this run</h3>" +
       "<table><thead><tr><th>Assumption</th><th>Value</th><th>Published band</th></tr></thead><tbody>" +
       assumptionRows +
-      "<tr><td>Lot screen</td><td>" + tagged(result.lot_feasible_share, tagOf(result, "lot_feasible_share"), function (value) { return Math.round(Number(value) * 100) + "%"; }) +
+      "<tr><td>Lot screen</td><td>" + tagged(result.lot_feasible_share, tagOf(result, "lot_feasible_share"), function (value) { return Math.round(Number(value) * 100) + "%"; }, "lot_feasible_share") +
       "</td><td>" + escapeHtml(result.lot_feasible_note || "") + "</td></tr>" +
       "</tbody></table>" +
       "<h3>Provenance</h3>" +
@@ -1329,14 +1326,14 @@
         (county.close_call ? '<span class="badge-uncertain" title="The published assumption range includes both a gain and a loss.">Outcome uncertain</span>' : "") +
         "</div>" +
         '<div class="receipt-hero-kpi"><span class="k">' + escapeHtml(chosenScenario.label) + '</span>' +
-        '<span class="v">' + (scenarioId === "baseline" ? "" : "+") + tagged(county[column], "calculated", integer) + "</span>" +
-        '<span class="s">' + escapeHtml(liftText) + "</span></div>" +
+        '<span class="v">' + (scenarioId === "baseline" ? "" : "+") + countyNumber(county, column) + "</span>" +
+        '<span class="s">' + (scenarioId === "baseline" ? liftText : bound("counties." + county.fips + "." + column + ".lift_pct", liftText)) + "</span></div>" +
       "</div>" +
       '<div class="receipt-mini-grid">' +
-        "<div><span>Existing homes</span><strong>" + tagged(county.housing_units, "observed", integer) + "</strong></div>" +
-        "<div><span>Median value</span><strong>" + tagged(county.median_value, valueTag, function (v) { return "$" + integer(v); }) + "</strong></div>" +
-        "<div><span>5-yr baseline</span><strong>" + tagged(county.baseline_completions, "calculated", integer) + "</strong></div>" +
-        "<div><span>Full 5-bill pkg</span><strong>+" + tagged(county.combined, "calculated", integer) + "</strong></div>" +
+        "<div><span>Existing homes</span><strong>" + countyNumber(county, "housing_units") + "</strong></div>" +
+        "<div><span>Median value</span><strong>" + tagged(county.median_value, valueTag, function (v) { return "$" + integer(v); }, "counties." + county.fips + ".median_value") + "</strong></div>" +
+        "<div><span>5-yr baseline</span><strong>" + countyNumber(county, "baseline_completions") + "</strong></div>" +
+        "<div><span>Full 5-bill pkg</span><strong>+" + countyNumber(county, "combined") + "</strong></div>" +
       "</div>" +
       "<p class='plain'>" + escapeHtml(bInfo.note) + " " +
       escapeHtml(county.close_call_reason || "County integers sum to the statewide total.") + "</p>" +
@@ -1675,7 +1672,7 @@
     var fieldHtml = related.map(function (field) {
       var formatter = Math.abs(field.value) >= 100 ? integer : oneDecimal;
       return '<article class="case-field"><strong>' + escapeHtml(field.label) + "</strong> " +
-        tagged(field.value, field.tag, formatter) +
+        tagged(field.value, field.tag, formatter, "case.fields." + caseStudy.fields.indexOf(field) + ".value") +
         "<p>" + escapeHtml(field.plain) + " Source: " + escapeHtml(field.source) + ".</p></article>";
     }).join("");
     caseBody.innerHTML =
@@ -1773,15 +1770,15 @@
 
   function renderBand(mc) {
     lastBand = mc;
-    var central = scenarioId === "baseline" ? result.baseline_completions_5yr : result.scenarios[scenarioId].incremental_completions;
+    var prefix = "monte_carlo." + mc.scenario + ".";
     var flag = mc.crosses_zero ? ' <span class="badge-uncertain" title="The published assumption range includes both a gain and a loss.">Outcome uncertain: under some assumptions this reform adds no homes.</span>' : "";
     band.className = "callout" + (mc.crosses_zero ? " warn" : "");
-    band.innerHTML = "<strong>Seeded band, " + tagged(mc.draws, tagOf(mc, "draws", "assumed"), integer) +
-      " draws, seed " + tagged(mc.seed, tagOf(mc, "seed", "assumed"), integer) + ".</strong> " +
-      "p10 " + tagged(mc.p10, "calculated", integer) +
-      " · p50 " + tagged(mc.p50, "calculated", integer) +
-      " · p90 " + tagged(mc.p90, "calculated", integer) +
-      ". The central point, with sliders at their current values, is " + tagged(central, "calculated", integer) +
+    band.innerHTML = "<strong>Seeded band, " + tagged(mc.draws, tagOf(mc, "draws", "assumed"), integer, prefix + "draws") +
+      " draws, seed " + tagged(mc.seed, tagOf(mc, "seed", "assumed"), integer, prefix + "seed") + ".</strong> " +
+      "p10 " + tagged(mc.p10, "calculated", integer, prefix + "p10") +
+      " · p50 " + tagged(mc.p50, "calculated", integer, prefix + "p50") +
+      " · p90 " + tagged(mc.p90, "calculated", integer, prefix + "p90") +
+      ". The central point, with sliders at their current values, is " + scenarioNumber(scenarioId, scenarioId === "baseline" ? "completions_5yr" : "incremental_completions") +
       ". Each draw samples every slider from a triangle on its published low-to-high band. " +
       "An override becomes that slider's mode and the draw still varies." + flag;
     renderCards();
@@ -1814,24 +1811,26 @@
     }
     Object.keys(payload.states || {}).forEach(function (code) {
       var item = payload.states[code];
+      var prefix = "crossval_tier1." + code + ".";
       var cardEl = document.createElement("article");
       cardEl.className = "cross-card";
       var ratio = item.band_width_ratio == null ? "—" : Number(item.band_width_ratio).toFixed(2) + "×";
       var html = "<h3>" + code + " · tier " + item.tier + " " + badge(tagOf(item, "tier", "observed")) + "</h3>" +
-        "<p>Lot feasibility " + tagged(item.lot_full, tagOf(item, "lot_full"), function (value) { return Math.round(value * 100) + "%"; }) +
+        "<p>Lot feasibility " + tagged(item.lot_full, tagOf(item, "lot_full"), function (value) { return Math.round(value * 100) + "%"; }, prefix + "lot_full") +
         " with the extract, " +
-        tagged(item.lot_imputed, tagOf(item, "lot_imputed", "assumed"), function (value) { return Math.round(value * 100) + "%"; }) +
+        tagged(item.lot_imputed, tagOf(item, "lot_imputed", "assumed"), function (value) { return Math.round(value * 100) + "%"; }, prefix + "lot_imputed") +
         " when the extract is hidden. Package band width " +
-        tagged(item.band_width_full, "calculated", integer) + " full versus " +
-        tagged(item.band_width_imputed, "calculated", integer) + " imputed (" + escapeHtml(ratio) + ").</p>" +
+        tagged(item.band_width_full, "calculated", integer, prefix + "band_width_full") + " full versus " +
+        tagged(item.band_width_imputed, "calculated", integer, prefix + "band_width_imputed") + " imputed (" + bound(prefix + "band_width_ratio", ratio) + ").</p>" +
         '<div class="table-wrap" role="region" tabindex="0" aria-label="Cross-check table for ' + escapeHtml(code) + '">' +
         "<table><thead><tr><th>Scenario</th><th>Full</th><th>Hidden parcels</th><th>Error</th><th>State median screen</th><th>Error</th></tr></thead><tbody>";
       Object.keys(names).forEach(function (id) {
         var block = item.scenarios[id];
-        html += "<tr><td>" + names[id] + "</td><td>" + tagged(block.imputed_parcels.full, "calculated", integer) +
-          "</td><td>" + tagged(block.imputed_parcels.other, "calculated", integer) +
+        var path = prefix + "scenarios." + id + ".";
+        html += "<tr><td>" + names[id] + "</td><td>" + tagged(block.imputed_parcels.full, "calculated", integer, path + "imputed_parcels.full") +
+          "</td><td>" + tagged(block.imputed_parcels.other, "calculated", integer, path + "imputed_parcels.other") +
           "</td><td>" + errorText(block.imputed_parcels) +
-          "</td><td>" + tagged(block.state_screen.other, "calculated", integer) +
+          "</td><td>" + tagged(block.state_screen.other, "calculated", integer, path + "state_screen.other") +
           "</td><td>" + errorText(block.state_screen) + "</td></tr>";
       });
       html += "</tbody></table></div>";
@@ -1908,6 +1907,7 @@
     var spec = await specPromise;
     await bridgePromise;
     parameters = spec.parameters;
+    completionRatios = spec.completion_ratios;
     renderSliders();
     await simulate();
     markActiveState();
@@ -2227,14 +2227,22 @@
 
   async function simulate() {
     var id = ++requestId;
+    var reforms = reformsPayload();
+    var inputs = {};
+    Object.keys(completionRatios).forEach(function (key) { inputs[key] = completionRatios[key].central; });
+    parameters.forEach(function (spec) { inputs[spec.name] = sliderValue(spec); });
     setStatus("Calculating " + stateCode + "…");
     var next = await post("/api/simulate", {
       state: stateCode,
       overrides: overrides,
-      reforms: reformsPayload(),
+      reforms: reforms,
     });
     if (id !== requestId) return;
     result = next;
+    window.StateframeInspector.setContext({
+      result: result, inputs: inputs, reforms: reforms, comparison: aduCompare,
+      get caseStudy() { return caseStudy; }
+    });
     heroBand = null;
     setStatus("");
     render();
