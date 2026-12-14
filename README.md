@@ -62,6 +62,14 @@ bash scripts/get_data.sh # optional refresh; works offline (keeps data/sample)
 
 The same three targets exist in the `Makefile` (`make setup`, `make test`, `make run`). CI (`.github/workflows/ci.yml`) runs `scripts/setup.sh` and `scripts/test.sh`. An optional `workflow_dispatch` job (`.github/workflows/lab-results.yml`) recomputes the Lab and checks the committed fingerprints.
 
+Run CI's separate judge-path browser tests after setup (CI uses Ubuntu 24.04; the tests start and stop the local server):
+
+```bash
+.venv/bin/python -m pip install -r tests/browser/requirements.txt
+.venv/bin/python -m playwright install --with-deps chromium
+.venv/bin/python -m pytest tests/browser/judge_path.py
+```
+
 Lab results, from a clean checkout after setup:
 
 ```bash
