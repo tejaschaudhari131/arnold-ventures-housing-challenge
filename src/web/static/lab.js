@@ -368,11 +368,13 @@
     return lines.join("\r\n") + "\r\n";
   }
 
-  function describeRange(row) {
+  function describeRange(row, prefix) {
     if (!row || row.interval_status === "unavailable" || !isFinite(Number(row.p10)) || !isFinite(Number(row.p90))) {
       return "Likely range unavailable";
     }
-    var text = integer(row.p10) + "–" + integer(row.p90);
+    var text = prefix
+      ? bound(prefix + ".p10", integer(row.p10)) + "–" + bound(prefix + ".p90", integer(row.p90))
+      : integer(row.p10) + "–" + integer(row.p90);
     if (row.interval_status === "reference") return "Reference range (defaults) " + text;
     return "Likely range " + text;
   }
@@ -870,6 +872,12 @@
     renderLabBillBanner();
     if (!locked || locked.state !== stateCode) return;
     writeUrl();
+    window.StateframeInspector.setContext({
+      result: live || locked, locked: locked, overrides: appliedOverrides, ids: selectedIds(), comparison: aduCompare,
+      drivers: function (sid) {
+        return frameApi().rankDrivers(locked.statewide.one_at_a_time, sid, catalog.parameters);
+      }
+    });
     renderHeadline();
     renderCount();
     renderCards();
@@ -1092,7 +1100,7 @@
         : rankingBadge(sw.top_benchmark_pair, sw)) + "</p>") +
       (locked.state === "NH"
         ? '<p class="hero-meta">New Hampshire already allows ADUs statewide, so the ADU reform adds ' +
-          signed(sw.results.adu.central) + ". Same code, same assumptions, a second state.</p>"
+          bound("statewide.results.adu.central", signed(sw.results.adu.central)) + ". Same code, same assumptions, a second state.</p>"
         : "");
     var countEl = document.getElementById("count");
     if (countEl) countEl.innerHTML = parts.rangeHtml || "";
@@ -1296,7 +1304,7 @@
         ? ((row.interval_status === "reference"
             ? "Reference range — from default assumptions, not recomputed "
             : "Likely ") + api.rangeSpans(prefix + ".p10", prefix + ".p90", row.p10, row.p90) + " extra homes")
-        : describeRange(row);
+        : describeRange(row, prefix);
       var badges = closeBadgeHtml(k, sw) + outcomeBadgeHtml(row);
       var extras = cardExtras(k, row);
       return '<div class="card" role="listitem">' +
@@ -1790,9 +1798,9 @@
     countyDetail.innerHTML =
       "<p>" + escapeHtml(countyPhrase(row)) + " " +
       scenarioLabel(sid) + " " + bound(prefix + ".central", signed(countyMapValue(row))) + tag("calculated") +
-      " (" + (env && env.interval_status === "reference" ? "Reference range (defaults) " : "Likely range ") +
+      " (" + (current.interval_status === "reference" ? "Reference range (defaults) " : "Likely range ") +
       bound(prefix + ".p10", integer(env.p10)) + "–" + bound(prefix + ".p90", integer(env.p90)) +
-      tag("assumed") + ") on top of " +
+      tag("calculated") + ") on top of " +
       bound("counties." + row.fips + ".results.baseline.central", integer(cell(row, "baseline").central)) +
       " expected " + tag("calculated") +
       ". Eligible " + bound(prefix + ".eligible", integer(current.eligible)) + tag("calculated") +
@@ -1853,7 +1861,8 @@
       var prefix = sid === "selection"
         ? "mix.counties." + row.fips
         : "counties." + row.fips + ".results." + (sid || "baseline");
-      var homesCell = !sid ? cellOrMissing("", true) : bound(prefix + ".central", signed(value));
+      var valuePath = sid === "selection" && !current ? "csv.counties." + row.fips + ".selection.central" : prefix + ".central";
+      var homesCell = !sid ? cellOrMissing("", true) : bound(valuePath, signed(value));
       var rangeCell = env && isFinite(Number(env.p10))
         ? bound(prefix + ".p10", integer(env.p10)) + "–" + bound(prefix + ".p90", integer(env.p90))
         : cellOrMissing("", true);
@@ -1870,10 +1879,12 @@
     if (cardsEl) {
       cardsEl.innerHTML = visible.map(function (row) {
         var current = sid === "selection" ? mixCounty(row.fips) : (sid ? cell(row, sid) : null);
+        var prefix = sid === "selection" ? "mix.counties." + row.fips : "counties." + row.fips + ".results." + sid;
+        if (sid === "selection" && !current) prefix = "csv.counties." + row.fips + ".selection";
         return '<article class="county-card"><h3>' + escapeHtml(row.name) + "</h3>" +
-          "<p>Extra homes " + (sid ? signed(countyMapValue(row)) : "No data") + "</p>" +
-          "<p>Eligible lots " + (current ? integer(current.eligible) : "No data") + "</p>" +
-          "<p>Lots where it pays off " + (current ? integer(current.feasible) : "No data") + "</p></article>";
+          "<p>Extra homes " + (sid ? bound(prefix + ".central", signed(countyMapValue(row))) : "No data") + "</p>" +
+          "<p>Eligible lots " + (current ? bound(prefix + ".eligible", integer(current.eligible)) : "No data") + "</p>" +
+          "<p>Lots where it pays off " + (current ? bound(prefix + ".feasible", integer(current.feasible)) : "No data") + "</p></article>";
       }).join("");
     }
     var more = document.getElementById("show-all-counties");
@@ -2717,8 +2728,9 @@
       ? "Reference range (defaults)" : "Likely range";
     var rows = rank.map(function (k) {
       var r = sw.results[k];
-      return "<tr><td>" + escapeHtml(PLAIN[k]) + "</td><td>" + signed(r.central) +
-        "</td><td>" + describeRange(r) + "</td></tr>";
+      var prefix = "statewide.results." + k;
+      return "<tr><td>" + escapeHtml(PLAIN[k]) + "</td><td>" + bound(prefix + ".central", signed(r.central)) +
+        "</td><td>" + describeRange(r, prefix) + "</td></tr>";
     }).join("");
     var d = sw.package_decomposition;
     var api = frameApi();
@@ -2746,15 +2758,15 @@
       head +
       "<table><thead><tr><th>Reform</th><th>Middle estimate</th><th>" + escapeHtml(rangeHead) + "</th></tr></thead><tbody>" +
       rows +
-      "<tr><td>All four together (don't add the bills up)</td><td>" + signed(d.package) +
-      "</td><td>" + integer(sw.results.package.p10) + "–" + integer(sw.results.package.p90) +
+      "<tr><td>All four together (don't add the bills up)</td><td>" + bound("statewide.results.package.central", signed(d.package)) +
+      "</td><td>" + bound("statewide.results.package.p10", integer(sw.results.package.p10)) + "–" + bound("statewide.results.package.p90", integer(sw.results.package.p90)) +
       "</td></tr></tbody></table>" +
       "<p>" + (mixUnranked()
         ? "Close call applies to one reform or all four."
         : escapeHtml(rankingLine(sw)) + ". " +
           (sw.top_benchmark_pair.close_call ? "Too close to call." : "Ranking holds.")) + "</p>" +
       "<p>Also modeled, not a Handbook benchmark: by-right approval with a shot clock, " +
-      signed(sw.results.approval.central) + ".</p>" +
+      bound("statewide.results.approval.central", signed(sw.results.approval.central)) + ".</p>" +
       (on.has("parking") && api ? api.parkingHtml({
         show: true,
         urbanText: paramText("parking_market_urban"),

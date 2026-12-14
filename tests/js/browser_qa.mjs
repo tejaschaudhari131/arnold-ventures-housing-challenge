@@ -64,6 +64,7 @@ function loadPage(script, search, fetch = () => Promise.reject(new Error("offlin
   };
   const sandbox = {
     window: {},
+    StateframeInspector: { setContext() {} },
     document,
     location,
     history: { replaceState(_state, _title, next) { location.href = new URL(next, location); } },
@@ -104,7 +105,7 @@ const studio = loadPage("app", "?st=ZZ&depth=audit&scenario=tod&on=mm,tod&weight
   async (url, options) => {
     if (url === "/api/states") return json({ states: [{ code: "PA" }, { code: "NH" }, { code: "CT" }] });
     if (url === "/api/assumptions?state=NH") await new Promise(resolve => { releaseNH = resolve; });
-    if (url.startsWith("/api/assumptions")) return json({ parameters: [{ name: "cost", low: 0, high: 10, central: 5 }] });
+    if (url.startsWith("/api/assumptions")) return json({ completion_ratios: {}, parameters: [{ name: "cost", low: 0, high: 10, central: 5 }] });
     if (url === "/api/simulate") {
       requests.push(JSON.parse(options.body));
       return new Promise(() => {});
@@ -235,6 +236,80 @@ if (!insp.describeOrigin("display_numbers.PA.lab_adu", "", true).code.includes("
 }
 
 const app = readFileSync(new URL("../../src/web/static/app.js", import.meta.url), "utf8");
+const screening = {
+  state: "PA", name: "Pennsylvania", tier: 2,
+  meta: { permit_vintage: "BPS 2023-2025", permit_source: "data/sample/lab/PA.json" },
+  lot_feasible_tag: "assumed", lot_feasible_share: 0.89, walkshed_sqmi: 1,
+  baseline_completions_5yr: 113268.85,
+  scenarios: {
+    combined: { incremental_completions: 46219.038, lift_pct: 40.8047 },
+    fees: { incremental_completions: 1523.79549, annualized_level: 10.25,
+      trace: [{ title: "Challenge fee shock", substitution: "SF savings 7,500, 2–4 12,500, 5+ 20,000" }] },
+  },
+  counties: [{ fips: "42003", name: "Allegheny County", combined: 4081 }],
+};
+const coreContext = {
+  result: screening, reforms: { fees: { on: true, weight: 1 } },
+  inputs: { permit_growth_rate: 0, completion_ratio_sf: 0.93, completion_ratio_small: 0.9,
+    completion_ratio_mf: 0.9, absorption_ratio: 0.75, fee_reduction_fraction: 0.5, supply_elasticity: 0.8 },
+};
+insp.setContext(coreContext);
+const screen = { result: screening, headline: {}, window: {}, heroBand: null, heroBandLoading: false,
+  LEGEND: {}, signedPercent: String, stateCode: "PA" };
+createContext(screen);
+runInContext(extractFunctions(app, ["renderHeadline", "card", "tagged", "bound", "tagOf", "badge",
+  "escapeHtml", "integer", "oneDecimal", "scenarioNumber", "countyNumber"]) +
+  "\nrenderHeadline(); this.county = countyNumber(result.counties[0], 'combined');", screen);
+assert.match(screen.headline.innerHTML, /headline-answer[^]*?data-bind="scenarios\.combined\.incremental_completions">46,219/);
+assert.match(screen.headline.innerHTML, /class="num" data-bind="baseline_completions_5yr">113,269/);
+assert.match(screen.county, /data-bind="counties\.42003\.combined">4,081/);
+const countyOrigin = insp.describeOrigin("counties.42003.combined", "", false);
+assert.match(countyOrigin.code, /evaluate_county.*_combined_row/);
+assert.match(countyOrigin.assumption, /imputed lot share 89%/);
+assert.match(countyOrigin.formula, /largest remainder/);
+const baseline = insp.describeOrigin("baseline_completions_5yr", "", false);
+assert.match(baseline.code, /_baseline/);
+assert.match(baseline.data, /BPS 2023-2025.*lab\/PA.json.*permits.py/);
+assert.match(baseline.assumption, /0\.93 \/ 0\.9 \/ 0\.9/);
+const fee = insp.lookupFields("PA fees 1,523.8")[0];
+assert.equal(fee.path, "scenarios.fees.incremental_completions");
+assert.match(insp.describeOrigin(fee.path, "", false).assumption, /half each segment/);
+assert.match(insp.describeOrigin(fee.path, "", false).assumption, /7,500.*12,500.*20,000/);
+assert.equal(insp.lookupFields("fees 10.2")[0].csv, "10.2");
+assert.equal(insp.lookupFields("fees 10.3").length, 0);
+insp.setContext({ ...coreContext, result: { ...screening, state: "CT",
+  meta: { permit_vintage: "BPS 2022-2024", permit_source: "C:\\work\\data\\sample\\fixtures.json" } } });
+const ct = insp.describeOrigin("baseline_completions_5yr", "", false);
+assert.match(ct.data, /CT.*BPS 2022-2024.*data\/sample\/fixtures.json/);
+assert.doesNotMatch(ct.data, /work|PA\.json/);
+
+for (const state of ["PA", "NH"]) {
+  const locked = JSON.parse(readFileSync(new URL(`../../data/sample/lab/results_${state}.json`, import.meta.url), "utf8"));
+  const ctx = { locked, result: locked, ids: ["adu", "missing_middle", "fees", "parking"],
+    drivers: () => [{ label: "Homeowner uptake" }] };
+  insp.setContext(ctx);
+  const path = "statewide.results.package.";
+  for (const key of ["p10", "p50", "p90"]) {
+    assert.equal(insp.classifyPath(path + key, "", "assumed"), "calculated");
+    assert.equal(insp.classifyPath("counties.42003.results.adu." + key, "", ""), "calculated");
+    const origin = insp.describeOrigin(path + key, "", true);
+    assert.ok(origin.data.includes(`results_${state}.json`));
+    assert.match(origin.assumption, /2,000 triangular draws.*Homeowner uptake/);
+    assert.ok(origin.formula.includes(key.slice(1) + "%"));
+  }
+  const central = insp.describeOrigin(path + "central", "", true);
+  assert.match(central.formula, /host_delta \+ pipeline_delta.*not the draw median/);
+  assert.match(central.assumption, /\$50,000/);
+  const row = locked.counties[0];
+  assert.equal(insp.lookupFields(`${row.fips} package envelope_p10`)[0].value, row.results.package.p10);
+  insp.setContext({ ...ctx, result: { ...locked }, overrides: { adoption_lag_years: 1.5 }, ids: ["adu", "fees"] });
+  assert.match(insp.describeOrigin(path + "central", "", true).data, /recompute/);
+  assert.match(insp.describeOrigin(path + "p90", "", true).assumption, /Reference at defaults, not recomputed/);
+  const sum = insp.lookupFields(`${row.fips} selection central`)[0];
+  assert.equal(sum.value, row.results.adu.central + row.results.fees.central);
+  assert.match(insp.describeOrigin(sum.path, "", true).formula, /not the joint mix/);
+}
+
 const bandSandbox = { Number, Math, Object, isFinite };
 createContext(bandSandbox);
 runInContext(
