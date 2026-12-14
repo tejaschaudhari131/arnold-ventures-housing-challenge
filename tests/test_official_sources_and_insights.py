@@ -4,7 +4,9 @@
 
 from __future__ import annotations
 
+import html
 import json
+import re
 import threading
 from http.server import ThreadingHTTPServer
 from pathlib import Path
@@ -101,6 +103,29 @@ def test_official_sources_sample_covers_all_11_states_and_10_handbook_families()
     assert states["UT"]["gis"]["parcel_records_observed"] >= 800_000
     assert states["TN"]["gis"]["incorporated_municipalities"] == 345
     assert states["TN"]["gis"]["counties_verified"] == 95
+
+
+def test_screening_explains_every_listed_source_under_the_right_state():
+    page = (ROOT / "src" / "web" / "static" / "index.html").read_text(encoding="utf-8")
+    source_list = (ROOT / "data" / "DATA_SOURCES.md").read_text(encoding="utf-8")
+    fixtures, _ = load_bundle()
+    for code in CHALLENGE_STATES:
+        name = fixtures["states"][code]["name"]
+        rows = [line for line in source_list.splitlines() if line.startswith(f"| {name} |")]
+        expected = set(re.findall(r"\]\((https://[^)]+)\)", "\n".join(rows)))
+        assert expected, name
+        section = re.search(rf'<ul [^>]*data-source-state="{code}"[^>]*>(.*?)</ul>', page, re.S)
+        assert section, name
+        sources = re.findall(r"<li>(.*?)</li>", section[1], re.S)
+        assert len(sources) == len(expected), name
+        for source in sources:
+            link = re.search(r'href="([^"]+)"', source)
+            assert link and html.unescape(link[1]) in expected, source
+            expected.remove(html.unescape(link[1]))
+            assert re.search(r"<strong>(Used|Partly used|Not used)</strong>", source)
+            assert re.search(r"<span>[^<]+</span>", source)
+            if code in {"PA", "NH"}:
+                assert "<strong>Not used</strong>" in source
 
 
 def test_official_sources_allowlist_and_graceful_fallback(monkeypatch, capsys):
