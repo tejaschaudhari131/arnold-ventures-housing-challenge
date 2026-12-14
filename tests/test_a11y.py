@@ -59,11 +59,26 @@ def test_core_tabs_and_card_buttons():
     assert "completeness" in APP_JS and 'badge("calculated")' in APP_JS
 
 
-def test_reduced_motion_and_print_and_slider_size():
+def test_product_controls_share_a_44px_screen_target_floor():
+    assert re.search(r"--control:\s*44px;", TOKENS)
+    rule = re.search(r"([^{}]*a\[href\][^{}]*)\{([^{}]*min-height:[^{}]*)\}", CSS)
+    assert rule
+    selectors, declarations = rule.groups()
+    for page in (".core-body", ".lab-body", ".brief-body"):
+        assert page in selectors
+    for target in ("a[href]", "button", "input", "select", "summary", "[data-bind]"):
+        assert target in selectors
+    # Component rules and generated inline links still specify smaller sizes.
+    for dimension in ("width", "height"):
+        assert f"min-{dimension}: var(--control) !important;" in declarations
+    assert re.search(r'#county-table tbody tr\s*\{[^}]*height:\s*var\(--control\)', CSS)
+    assert not re.search(r"#county-table\s*\{[^}]*display:\s*none", LAB_CSS)
+
+
+def test_reduced_motion_and_print():
     assert "prefers-reduced-motion" in CSS
     assert "prefers-reduced-motion" in LAB_CSS
     assert "size: letter" in CSS
-    assert "24px" in CSS
     assert ":focus-visible" in CSS
     assert re.search(r"min-height:\s*360px", CSS)
     assert "--sun: #f2b632" in TOKENS
@@ -73,7 +88,6 @@ def test_reduced_motion_and_print_and_slider_size():
     assert "onViewTabKey" in LAB_JS
     assert 'class="tog" aria-pressed' in LAB_JS
     assert 'role="listitem" aria-pressed' not in LAB_JS
-    assert re.search(r"\.scenario-card h3 button\s*\{[^}]*min-height:\s*24px", CSS)
 
 
 def test_lab_js_tags_envelope_as_calculated():

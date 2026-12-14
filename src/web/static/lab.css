@@ -508,7 +508,6 @@
 }
 
 /* --- Lab Main Layout, Depth Gating & Provenance Bar --- */
-.lab-body { overflow-x: clip; }
 .lab-body .lab-layout {
   display: block;
   max-width: 1520px;
@@ -569,6 +568,7 @@ body.lab-body[data-depth="markup"] #lab-audit-shell {
   border-radius: var(--radius);
   padding: 14px 16px;
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 6px;
   align-content: start;
   box-shadow: var(--shadow-sm);
@@ -1002,7 +1002,6 @@ button.tip.tag.calculated {
 #methods a {
   display: inline-flex;
   align-items: center;
-  min-height: 24px;
   line-height: 24px;
   color: var(--teal);
   font-weight: 600;
@@ -1056,6 +1055,7 @@ button.tip.tag.calculated {
 .limits { margin-top: 12px; }
 .limits h3 { font-size: 16px; margin: 8px 0 4px; }
 
+/* Keep the focusable, scrollable table as the skip-map destination on phones too. */
 .county-cards { display: none; }
 .sort {
   font: inherit;
@@ -1302,15 +1302,6 @@ button.tip.tag.calculated {
 }
 
 @media (max-width: 599px) {
-  #county-table { display: none; }
-  .county-cards { display: block; }
-  .county-card {
-    background: var(--surface);
-    border: 1px solid var(--line-soft);
-    border-radius: 12px;
-    padding: 12px;
-    margin: 0 0 10px;
-  }
   .funnel-table tr.lot-step { display: none; }
   .lot-steps[open] ~ .table-region tr.lot-step { display: table-row; }
   .receipt-row, .why-row { grid-template-columns: 1fr; }

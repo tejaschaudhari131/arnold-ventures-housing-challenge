@@ -6,16 +6,20 @@ from __future__ import annotations
 
 import json
 import threading
-from http.client import HTTPConnection
+from http.client import HTTPConnection, parse_headers
 from http.server import ThreadingHTTPServer
+from socket import create_connection
 from urllib.error import HTTPError
 from urllib.request import Request, urlopen
 
+import pytest
+
+from api.index import handler as vercel_handler
 from src.web.server import App, make_handler
 
 
-def _server():
-    httpd = ThreadingHTTPServer(("127.0.0.1", 0), make_handler(App()))
+def _server(handler=None):
+    httpd = ThreadingHTTPServer(("127.0.0.1", 0), handler or make_handler(App()))
     thread = threading.Thread(target=httpd.serve_forever, daemon=True)
     thread.start()
     return httpd
@@ -33,6 +37,42 @@ def _post(base, path, payload, length=None):
         request.add_header("Content-Length", str(length))
     with urlopen(request, timeout=60) as response:
         return response.status, json.loads(response.read().decode("utf-8"))
+
+
+@pytest.mark.parametrize(
+    "handler, path",
+    [
+        (None, "/api/health"),
+        (vercel_handler, "/api/index?__path=api%2Fhealth"),
+        (vercel_handler, "/api/index?__path=styles.css&v=abc123"),
+    ],
+)
+def test_head_matches_get_without_sending_a_body(handler, path):
+    httpd = _server(handler)
+    try:
+        base = f"http://127.0.0.1:{httpd.server_address[1]}"
+        status, body, headers = _get(base, path)
+        assert status == 200
+        assert int(headers["Content-Length"]) == len(body) > 0
+        if "styles.css" in path:
+            assert "s-maxage=86400" in headers["Cache-Control"]
+        else:
+            assert json.loads(body)["ok"] is True
+            assert headers["Content-Type"] == "application/json; charset=utf-8"
+            assert headers["Cache-Control"] == "no-store"
+
+        # HTTP clients discard HEAD bodies, so check the bytes on the wire.
+        with create_connection(httpd.server_address, timeout=10) as sock, sock.makefile("rb") as response:
+            sock.sendall(f"HEAD {path} HTTP/1.0\r\nHost: localhost\r\n\r\n".encode("ascii"))
+            assert int(response.readline().split()[1]) == status
+            head_headers = parse_headers(response)
+            for name, value in headers.items():
+                if name != "Date":
+                    assert head_headers[name] == value
+            assert response.read() == b""
+    finally:
+        httpd.shutdown()
+        httpd.server_close()
 
 
 def test_pages_name_the_team_and_simulate_pennsylvania():

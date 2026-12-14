@@ -523,7 +523,8 @@ def make_handler(app: App):
             if filename:
                 self.send_header("Content-Disposition", f'attachment; filename="{filename}"')
             self.end_headers()
-            self.wfile.write(body)
+            if self.command != "HEAD":
+                self.wfile.write(body)
 
         def _json(self, status: int, payload: Any, cache_control: str | None = None) -> None:
             self._send(
@@ -543,6 +544,9 @@ def make_handler(app: App):
             if not isinstance(data, dict):
                 raise AssumptionError("JSON body must be an object")
             return data
+
+        def do_HEAD(self) -> None:  # noqa: N802
+            self.do_GET()
 
         def do_GET(self) -> None:  # noqa: N802
             parsed = urlparse(self.path)

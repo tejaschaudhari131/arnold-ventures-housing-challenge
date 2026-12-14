@@ -22,8 +22,10 @@
   var selected = new Set(["adu", "missing_middle", "parking", "fees"]);
   var catalog = null;
   var doc = null;
+  var requestId = 0;
 
   var stateSelect = document.getElementById("brief-state");
+  var stateNotice = document.getElementById("state-notice");
   var memoMeta = document.getElementById("memo-meta");
   var answer = document.getElementById("answer");
   var topCountiesBody = document.getElementById("top-counties-body");
@@ -65,8 +67,13 @@
 
   function readUrl() {
     var q = new URLSearchParams(location.search);
-    var st = (q.get("st") || "PA").toUpperCase();
-    if (COUNTY[st] || SCREENING[st]) stateCode = st;
+    var st = (q.get("st") || "PA").trim().toUpperCase();
+    var states = Object.keys(COUNTY).concat(Object.keys(SCREENING));
+    if (states.includes(st)) stateCode = st;
+    else {
+      stateNotice.textContent = "Unknown state " + st + ", showing PA. Valid states: " + states.join(", ") + ".";
+      stateNotice.hidden = false;
+    }
     model = q.get("model") === "screening" || SCREENING[stateCode] ? "screening" : "county";
     if (q.get("model") === "county" && COUNTY[stateCode]) model = "county";
     if (q.has("on")) {
@@ -75,7 +82,7 @@
       if (raw && raw !== "none") {
         raw.split(",").forEach(function (part) {
           var id = ALIAS[part] || part;
-          if (SHORT[id]) selected.add(id);
+          if (Object.hasOwn(SHORT, id)) selected.add(id);
         });
       }
     } else {
@@ -95,7 +102,7 @@
     selected.forEach(function (id) { ids.push(SHORT[id] || id); });
     var onVal = ids.length ? ids.join(",") : "none";
     q.set("on", onVal);
-    history.replaceState(null, "", "?" + q.toString());
+    history.replaceState(null, "", "?" + q.toString() + location.hash);
     var target = model === "county" ? "/lab" : "/";
     full.href = target + "?" + q.toString() + "#results";
     var navScreen = document.getElementById("brief-nav-screener");
@@ -366,6 +373,7 @@
   }
 
   function load() {
+    var id = ++requestId;
     writeUrl();
     renderMemoMeta();
     var reforms = screeningReforms();
@@ -380,11 +388,13 @@
       setStatus("Updating results");
       answer.setAttribute("aria-busy", "true");
       Promise.all([assumptions, insightsReq]).then(function (parts) {
+        if (id !== requestId) return;
         catalog = parts[0];
         renderScreening({}, null, parts[1]);
         answer.setAttribute("aria-busy", "false");
         setStatus("");
       }).catch(function () {
+        if (id !== requestId) return;
         answer.setAttribute("aria-busy", "false");
         setStatus("");
       });
@@ -413,6 +423,7 @@
         body: JSON.stringify({ state: stateCode, scenario: "combined", draws: 80, reforms: reforms })
       }).then(function (res) { return res.ok ? res.json() : null; }).catch(function () { return null; });
     Promise.all([pending, assumptions, extra, insightsReq]).then(function (parts) {
+      if (id !== requestId) return;
       doc = parts[0];
       catalog = parts[1];
       if (model === "county") renderCounty(parts[2], parts[3]);
@@ -420,6 +431,7 @@
       answer.setAttribute("aria-busy", "false");
       setStatus("");
     }).catch(function () {
+      if (id !== requestId) return;
       answer.setAttribute("aria-busy", "false");
       answer.innerHTML = '<p role="alert">Could not compute this scenario. Your settings are saved in the link.</p>';
       setStatus("");
@@ -429,6 +441,7 @@
   fillStates();
   readUrl();
   stateSelect.addEventListener("change", function () {
+    stateNotice.hidden = true;
     stateCode = stateSelect.value;
     model = SCREENING[stateCode] ? "screening" : "county";
     load();
