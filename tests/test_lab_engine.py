@@ -248,6 +248,25 @@ def test_pittsburgh_adus_are_in_baseline_not_in_the_adu_reform():
     assert without["scenarios"]["adu"]["delta"] > result["scenarios"]["adu"]["delta"]
 
 
+def test_undated_pittsburgh_parking_reference_does_not_change_lab_results(monkeypatch):
+    state = load_state("PA")
+    county = state.county("Allegheny")
+    reference = "pittsburgh_parking_minimums_2026"
+    rules = state.evidence["rules"]
+    parking = next(rule for rule in rules if rule["id"] == reference)
+    assert parking["option"] == "parking" and parking["effective"] is None
+    applied = {rule for cell in county.cells for segment in cell.segments for rule in segment.rules}
+    assert reference not in applied and "pittsburgh_adu_2026" in applied
+
+    evidence = {**state.evidence, "rules": [rule for rule in rules if rule["id"] != reference]}
+    monkeypatch.setattr("src.lab.data.load_evidence", lambda code: evidence)
+    raw = json.loads((SAMPLE_DIR / "PA.json").read_text(encoding="utf-8"))
+    without = build_state(raw, state.allegheny_lots, "test")
+    assert evaluate_county(county, state, P)["scenarios"] == evaluate_county(
+        without.county("Allegheny"), without, P
+    )["scenarios"]
+
+
 def test_philadelphia_benchmark_adu_counts_in_full(pa):
     philly = [c for c in pa["counties"] if c["fips"] == "42101"][0]
     assert philly["coverage"]["adu"] == pytest.approx(1.0)

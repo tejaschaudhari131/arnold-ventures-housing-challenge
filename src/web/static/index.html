@@ -84,7 +84,7 @@
         </div>
         <div class="entry-actions">
           <button type="button" class="btn-pill" id="open-markup-presets">Committee presets &amp; Bill A/B diff</button>
-          <button type="button" class="btn-pill" id="open-insights">HUD AMI breakeven, single-stair &amp; GIS hub</button>
+          <button type="button" class="btn-pill" id="open-insights">Data sources, affordability &amp; single-stair</button>
           <button type="button" class="btn-pill" id="open-portability">50-state portability &amp; data ROI</button>
           <button type="button" class="btn-pill" id="open-audit-math">Step-by-step equations &amp; exports</button>
         </div>
@@ -293,10 +293,100 @@
         <section class="panel" id="panel-insights" role="tabpanel" aria-labelledby="tab-insights" hidden>
           <div class="panel-head">
             <div>
-              <h2>Official data hub, HUD AMI breakeven &amp; building-code screen</h2>
-              <p class="help">Integrates every official Challenge GIS portal in <code>data/DATA_SOURCES.md</code> and all ten Handbook public dataset families with cost-based HUD AMI breakeven rents, single-stair code modernization, BLS workforce capacity, and stakeholder priority stances.</p>
+              <h2>Data sources &amp; affordability</h2>
+              <p class="help">GIS catalog counts are <strong>reference only, not used by the model</strong>. Some states supply separate extracts that do affect estimates.</p>
             </div>
           </div>
+          <article class="insight-card source-use no-print" aria-labelledby="source-use-title">
+            <p class="step-kicker">Statewide screening · Official data list</p>
+            <h3 id="source-use-title" aria-live="polite">What feeds the housing estimate?</h3>
+            <ul class="source-list" data-source-state="AZ" hidden>
+              <li><a href="https://azgeo-data-hub-agic.hub.arcgis.com/">AZGeo · parcels, zoning &amp; land cover</a><strong>Not used</strong><span>County searches and ownership totals do not establish which lots qualify. The model assumes lot suitability and legal shares.</span></li>
+            </ul>
+            <ul class="source-list" data-source-state="CT" hidden>
+              <li><a href="https://data.ct.gov/">Connecticut Open Data</a><strong>Partly used</strong><span>Only the CAMA lot-size extract enters the housing estimate.</span></li>
+              <li><a href="https://geodata.ct.gov/datasets/82a733423a244c43a9d4bf552954cea9_0/explore?location=41.513469%2C-72.761845%2C8&amp;showTable=true">CAMA parcels, zoning &amp; land use</a><strong>Partly used</strong><span>Single-family lot sizes determine physical fit for ADUs. Zoning and land-use codes do not determine legal permission.</span></li>
+            </ul>
+            <ul class="source-list" data-source-state="OR" hidden>
+              <li><a href="https://rlisdiscovery.oregonmetro.gov/signin">Metro RLIS Discovery</a><strong>Not used</strong><span>The portal covers the Portland area, not all Oregon counties.</span></li>
+              <li><a href="https://rlisdiscovery.oregonmetro.gov/datasets/9d3c396ffad44649bc7451465aa300f0/about">RLIS public taxlots</a><strong>Not used</strong><span>Metro totals cannot supply statewide lot sizes. The model uses an assumed share.</span></li>
+              <li><a href="https://oregon-geo.maps.arcgis.com/home/index.html">Oregon GEOHub</a><strong>Not used</strong><span>The model assumes the share of homes in eligible areas instead of mapping growth boundaries.</span></li>
+              <li><a href="https://geohub.oregon.gov/pages/9f4e2fffa6bb4328913a7adb7401d2b1">GEOHub parcels</a><strong>Not used</strong><span>County coverage is incomplete; no statewide lot-size distribution is loaded.</span></li>
+              <li><a href="https://geohub-oregon-geo.hub.arcgis.com/maps/oregon-geo::low/explore">GEOHub zoning</a><strong>Not used</strong><span>Polygon counts do not establish which homes already qualify under local rules.</span></li>
+            </ul>
+            <ul class="source-list" data-source-state="HI" hidden>
+              <li><a href="https://geoportal.hawaii.gov/">Hawaii Statewide GIS · land use</a><strong>Partly used</strong><span>Urban districts inform the geographic assumption and the Cross-check. The model uses an assumed share of homes, not the measured share of land.</span></li>
+              <li><a href="https://geoportal.hawaii.gov/datasets/HiStateGIS::parcels-hawaii-statewide/explore">Statewide parcels</a><strong>Not used</strong><span>The parcel count does not give lot sizes. The model assumes the share that fits an ADU.</span></li>
+              <li><a href="https://geoportal.hawaii.gov/search?q=cadastral">County zoning</a><strong>Not used</strong><span>County rules are not mapped to homes. The model assumes existing legal shares.</span></li>
+            </ul>
+            <ul class="source-list" data-source-state="PA" hidden>
+              <li><a href="https://www.pasda.psu.edu/uci/SearchResults.aspx?originator=Pennsylvania+Department+of+Conservation+and+Natural+Resources">PASDA · parcels, zoning &amp; land use</a><strong>Not used</strong><span>County records and conservation counts do not provide a statewide match between lots and local rules.</span></li>
+            </ul>
+            <ul class="source-list" data-source-state="TN" hidden>
+              <li><a href="https://www.comptroller.tn.gov/office-functions/pa/gisredistricting/redistricting-and-land-use-maps.html">Tennessee Comptroller GIS</a><strong>Not used</strong><span>TNMap boundary counts describe jurisdictions, not buildable lots.</span></li>
+              <li><a href="https://comptroller.tn.gov/office-functions/pa/gisredistricting/redistricting-and-land-use-maps/parcel-data.html">Comptroller parcels</a><strong>Not used</strong><span>Files require a request. The model substitutes an assumed lot share.</span></li>
+              <li><a href="https://www.comptroller.tn.gov/office-functions/pa/gisredistricting/redistricting-and-land-use-maps/land-use-maps.html">Zoning &amp; land-use maps</a><strong>Not used</strong><span>Maps require a request. Legal shares are assumptions, not mapped permissions.</span></li>
+            </ul>
+            <ul class="source-list" data-source-state="UT" hidden>
+              <li><a href="https://gis.utah.gov/products/sgid/">Utah Geospatial Resource Center</a><strong>Partly used</strong><span>Only the urban-county Housing Unit Inventory supplies a lot-size input.</span></li>
+              <li><a href="https://gis.utah.gov/products/sgid/cadastre/parcels/">Statewide parcels</a><strong>Not used</strong><span>County parcel counts do not give the statewide distribution of lot sizes.</span></li>
+              <li><a href="https://services1.arcgis.com/99lidPhWCzftIe9K/ArcGIS/rest/services/HousingUnitInventory/FeatureServer/0">Housing Unit Inventory</a><strong>Partly used</strong><span>The observed mean single-family lot size anchors an assumed distribution. Rural coverage is incomplete.</span></li>
+              <li><a href="https://www.arcgis.com/apps/mapviewer/index.html?url=https://services1.arcgis.com/99lidPhWCzftIe9K/ArcGIS/rest/services/HousingUnitInventory/FeatureServer/0&amp;source=sd">Inventory map</a><strong>Not used</strong><span>This viewer displays the same inventory, not a second input.</span></li>
+            </ul>
+            <ul class="source-list" data-source-state="VA" hidden>
+              <li><a href="https://vgin.vdem.virginia.gov/pages/clearinghouse">Virginia GIS Clearinghouse</a><strong>Not used</strong><span>Parcel and footprint totals do not tell us which homes can add units.</span></li>
+              <li><a href="https://vgin.vdem.virginia.gov/pages/cl-data-download">Local parcels, zoning &amp; land use</a><strong>Not used</strong><span>Local coverage varies. The model assumes lot suitability and legal shares rather than joining local maps.</span></li>
+            </ul>
+            <ul class="source-list" data-source-state="WI" hidden>
+              <li><a href="https://www.sco.wisc.edu/data/parcels/">Wisconsin State Cartographer</a><strong>Partly used</strong><span>Only the residential parcel extract feeds the lot screen.</span></li>
+              <li><a href="https://www.sco.wisc.edu/parcels/data/">Statewide parcels</a><strong>Used</strong><span>Improved residential lot sizes determine physical fit for ADUs. Census single-family counts limit eligible homes.</span></li>
+              <li><a href="https://www.sco.wisc.edu/data/zoning/">Wisconsin zoning</a><strong>Not used</strong><span>Residential use does not establish local permission. The model assumes legal shares.</span></li>
+              <li><a href="https://www.sco.wisc.edu/data/land-use-land-cover/">Land use &amp; land cover</a><strong>Not used</strong><span>The model screens residential lots, not land-cover classes.</span></li>
+            </ul>
+            <ul class="source-list" data-source-state="RI" hidden>
+              <li><a href="https://www.rigis.org/">RIGIS · zoning &amp; land use</a><strong>Not used</strong><span>Polygon totals cannot establish existing permission for each home.</span></li>
+              <li><a href="https://www.rigis.org/pages/municipal-gis-resources">Municipal land-use resources</a><strong>Not used</strong><span>The directory points to local maps, not a statewide lot-size distribution. The model assumes the share that fits.</span></li>
+            </ul>
+            <ul class="source-list" data-source-state="NH" hidden>
+              <li><a href="https://www.nhgeodata.unh.edu/">NH GRANIT · parcels &amp; land use</a><strong>Not used</strong><span>Parcel mosaic and land-use counts do not provide the lot sizes and legal permissions used here. Screening assumes both shares. The Lab uses state law and assumptions, not GRANIT geometry.</span></li>
+            </ul>
+            <section class="lot-comparison" data-source-state="PA CT" hidden>
+              <h4>Which lots can fit an ADU?</h4>
+              <div class="lot-pair">
+                <div>
+                  <strong>Pennsylvania</strong>
+                  <span class="tag assumed">assumed</span>
+                  <p>Without statewide lot sizes, Screening estimates the share that fits using Connecticut and Wisconsin data.</p>
+                </div>
+                <div>
+                  <strong>Connecticut</strong>
+                  <span class="tag calculated">calculated</span>
+                  <p>Screening uses measured single-family lot sizes from CAMA to calculate the share above the cutoff.</p>
+                </div>
+              </div>
+              <p>Both states use Census housing data and permits. Without a complete map of local rules, Screening assumes how many homes already have permission in each state.</p>
+              <p><strong>Reading the range.</strong> A lower assumed share leaves fewer Pennsylvania lots eligible; a higher share leaves more. This can widen the range of added homes. In Connecticut, Screening varies the cutoff against measured sizes instead. There is no automatic widening factor for Pennsylvania or measured increase in its range from missing data alone.</p>
+            </section>
+            <p data-source-state="PA" hidden><strong>County Lab only.</strong> The Lab uses separate WPRDC lot sizes in Allegheny County and estimates lot sizes by housing type and neighborhood density elsewhere. It tests stricter and looser rules for unmapped lots in a separate local-rules range.</p>
+            <details data-source-state="PA" hidden>
+              <summary>Why Pittsburgh’s parking change is excluded</summary>
+              <p>The effective date of the citywide parking repeal is unverified. The Lab lists <code>pittsburgh_parking_minimums_2026</code> as a reference, not a baseline change. Local rules enter the calculation for ADUs and missing middle, not a general parking repeal. The dated Pittsburgh ADU rule includes its own parking exemption.</p>
+            </details>
+            <details>
+              <summary>National datasets: which ones affect housing estimates?</summary>
+              <ul class="source-list">
+                <li><b>Census ACS</b><strong>Used</strong><span>Housing stock, tenure, values and rents determine eligible homes and project economics.</span></li>
+                <li><b>Census Building Permits Survey</b><strong>Used</strong><span>Recent permits set the baseline pipeline and inform construction costs.</span></li>
+                <li><b>Gazetteer &amp; land cover</b><strong>Partly used</strong><span>County land area determines housing density. The model does not use USGS or NASA land-cover maps.</span></li>
+                <li><b>Transit inventory</b><strong>Partly used</strong><span>Agency maps and National Transit Database descriptions inform major stops and bus corridors. The catalog’s total stop count does not define transit access.</span></li>
+                <li><b>FHFA house prices</b><strong>Not used</strong><span>Index changes provide context. Screening uses Census home values instead.</span></li>
+                <li><b>BLS employment &amp; costs</b><strong>Not used</strong><span>Jobs inform the workforce comparison and the price index provides context. Neither limits production.</span></li>
+                <li><b>USPS &amp; ACS vacancy</b><strong>Not used</strong><span>The hub shows the Census vacancy breakdown, not USPS addresses. It does not convert vacancies into new homes.</span></li>
+                <li><b>Building footprints</b><strong>Not used</strong><span>VGIN and Microsoft counts are context; no footprint geometry determines whether an ADU fits. Google Open Buildings is not loaded.</span></li>
+                <li><b>HUD rent &amp; income references</b><strong>Not used</strong><span>HUD fair market rents are a Pennsylvania and New Hampshire cross-check only. The affordability screen uses Census income, not HUD limits.</span></li>
+              </ul>
+            </details>
+          </article>
           <div id="insights-mount" class="insights-stack"></div>
         </section>
 
