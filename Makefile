@@ -1,10 +1,10 @@
 .PHONY: setup run test data lab-data reproduce
 
-reproduce:
-	python3 scripts/reproduce.py
-
 setup:
 	bash scripts/setup.sh
+
+reproduce:
+	python3 scripts/reproduce.py
 
 run:
 	bash scripts/run.sh

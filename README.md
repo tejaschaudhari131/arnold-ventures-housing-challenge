@@ -38,7 +38,20 @@ The same three tags appear as badges in the app, on each line of "Show the math,
 
 ## Command contract
 
-From a clean checkout:
+Start with Python 3.11 or 3.12, Node.js (tested with 24), and Bash on `PATH`.
+On Windows use Git Bash, not the WSL launcher. From a clean checkout run
+`make reproduce` on Linux/macOS or `python scripts\reproduce.py` in PowerShell.
+This creates `.venv`, installs the Python dependencies, runs the tests and Ruff,
+writes the three Screening reports under `output/`, and regenerates both
+2,000-draw Lab files under `data/cache/lab/`. It checks the published numbers
+and input fingerprints, then compares all regenerated fields except the run date
+to the committed samples. It does not refresh source data or overwrite samples.
+
+For just the numbers guard after setup, run `.venv/bin/python -m scripts.check_numbers`
+or `.\.venv\Scripts\python.exe -m scripts.check_numbers` on Windows. To start the
+app on Windows, run `.\.venv\Scripts\python.exe -m src.cli serve`.
+
+Individual Linux/macOS commands:
 
 ```bash
 bash scripts/setup.sh    # creates .venv and installs pinned dependencies
@@ -122,6 +135,11 @@ The committed extract used that workbook on 2026-10-31. Pass it with `python -m 
 ## Dependencies
 
 Runtime: Python 3.11+ and PyYAML 6.0.2 (MIT). Tests: pytest 8.3.5 (MIT). Lint: ruff 0.14.2 (MIT). No copyleft packages. The license test fails the build if one appears.
+
+After a dependency update, run `.venv/bin/python scripts/write_sbom.py`
+(`.\.venv\Scripts\python.exe scripts\write_sbom.py` on Windows). The CycloneDX
+file targets the Linux `requirements.txt` tree, not Windows-only console support
+or the separate pandas CSV compatibility check.
 
 ## Prior work
 

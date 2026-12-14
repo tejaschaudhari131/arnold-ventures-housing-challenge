@@ -46,6 +46,20 @@ def test_guard_rejects_changed_screening_baseline(monkeypatch):
     assert check_numbers.check_numbers() == 1
 
 
+def test_regenerated_guard_checks_data_not_just_inputs(tmp_path, monkeypatch):
+    monkeypatch.setattr(check_numbers, "CACHE_DIR", tmp_path)
+    for code in ("PA", "NH"):
+        original = check_numbers.sample_path(code)
+        doc = json.loads(original.read_text(encoding="utf-8"))
+        doc["generated"] = "2026-12-14"
+        path = tmp_path / original.name
+        path.write_text(json.dumps(doc), encoding="utf-8")
+    assert check_numbers.check_numbers(regenerated=True) == 0
+    doc["counties"][0]["results"]["adu"]["p90"] += 0.1
+    path.write_text(json.dumps(doc), encoding="utf-8")
+    assert check_numbers.check_numbers(regenerated=True) == 1
+
+
 def test_readme_documents_regen_time_and_hud_fmr():
     readme = (Path(__file__).resolve().parents[1] / "README.md").read_text(encoding="utf-8")
     provenance = (Path(__file__).resolve().parents[1] / "docs" / "DATA_PROVENANCE.md").read_text(encoding="utf-8")
