@@ -7,11 +7,13 @@ from __future__ import annotations
 import csv
 import io
 import json
+import re
+from itertools import combinations
 
 from src.data.schema import CHALLENGE_STATES
-from src.export.report import comparison_rows, simulate_many, to_csv, to_json, to_markdown
+from src.export.report import comparison_rows, ranking_sentence, simulate_many, to_csv, to_json, to_markdown
 from src.lab.config import LAB_STATES
-from src.lab.explain import county_csv, locked_results
+from src.lab.explain import BENCHMARKS, brief_markdown, county_csv, locked_results
 from src.model.crossval import cross_validate_state
 from src.model.engine import SCENARIO_ORDER, simulate_state
 from src.model.provenance import TAGS, untagged_numbers
@@ -111,11 +113,16 @@ def test_screening_exports_match_each_state_and_scenario_at_display_precision():
         for row, cell in zip(rows, table[3:], strict=True):
             scenario = row["scenario"]
             key = "completions_5yr" if scenario == "baseline" else "incremental_completions"
-            value = displayed[scenario][key]
+            run = displayed[scenario]
             assert row["state"] == code
-            assert exported["scenarios"][scenario][key] == value
-            assert float(row[key]) == round(value, 1)
-            assert cell.strip() == f"{value:,.0f} [calculated]"
+            for field in (
+                "permits_5yr", "completions_5yr", "incremental_permits", "incremental_completions",
+                "annualized_completions", "annualized_level", "annualized_increment", "lift_pct",
+                "capacity_completions",
+            ):
+                assert exported["scenarios"][scenario][field] == run[field]
+                assert float(row[field]) == round(run[field], 2 if field == "lift_pct" else 1)
+            assert cell.strip() == f"{run[key]:,.0f} [calculated]"
 
 
 def test_lab_county_csv_matches_published_estimates_and_ranges():
@@ -132,3 +139,44 @@ def test_lab_county_csv_matches_published_estimates_and_ranges():
                 column = field if field == "central" else f"envelope_{field}"
                 assert float(row[column]) == result[field]
         assert not expected
+
+
+_BROKEN_COPY = re.compile(
+    r"\b(?:undefined|nan|null|by\s+in|([a-z]+)\s+\1)\b"
+    r"|\ufffd|\{\{|\$\{|\{\s*\}|\[\s*\]|\(\s*\)",
+    re.IGNORECASE,
+)
+
+
+def _check_copy(value, path):
+    # Match within a rendered string, not across adjacent cells or JSON nulls.
+    if isinstance(value, str):
+        assert not _BROKEN_COPY.search(value), (path, value)
+    elif isinstance(value, dict):
+        for key, item in value.items():
+            _check_copy(item, f"{path}.{key}")
+    elif isinstance(value, list):
+        for index, item in enumerate(value):
+            _check_copy(item, f"{path}[{index}]")
+
+
+def test_generated_copy_across_states_scenarios_and_county_briefs():
+    app = App()
+    for code in CHALLENGE_STATES:
+        result = app.simulate({"state": code})
+        _check_copy(result, code)
+        _check_copy(ranking_sentence(result), code)
+        _check_copy(to_markdown([result]), code)
+        _check_copy(app.assumption_catalog(code), code)
+        for stair in (False, True):
+            _check_copy(app.insights({"state": code, "single_stair": stair}), code)
+
+    _check_copy(app.lab_assumptions(), "Lab")
+    for code in LAB_STATES:
+        results = app.lab_results(code)
+        _check_copy(results, code)
+        for size in range(len(BENCHMARKS) + 1):
+            for reforms in combinations(BENCHMARKS, size):
+                _check_copy(brief_markdown(code, reforms=list(reforms)), (code, reforms))
+        for county in results["counties"]:
+            _check_copy(brief_markdown(code, county["fips"]), county["fips"])
