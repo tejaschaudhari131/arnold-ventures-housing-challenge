@@ -25,31 +25,11 @@
   var completionRatios = {};
   var overrides = {};
   var reformOn = { adu: true, missing_middle: true, tod: true, parking: true, fees: true };
-  var initialCountyFips = null;
-  var initialBillId = "";
-  (function readEntry() {
-    var q = new URLSearchParams(location.search);
-    var st = (q.get("st") || "").toUpperCase();
-    if (st) stateCode = st;
-    var depthParam = (q.get("depth") || "").toLowerCase();
-    if (depthParam === "briefing" || depthParam === "markup" || depthParam === "audit") {
-      studioDepth = depthParam;
-    }
-    var cParam = (q.get("county") || "").trim();
-    if (cParam) initialCountyFips = cParam;
-    var bParam = (q.get("bill") || "").trim();
-    if (bParam) initialBillId = bParam;
-    if (q.has("on")) {
-      var raw = q.get("on") || "";
-      REFORMS.forEach(function (id) { reformOn[id] = false; });
-      if (raw && raw !== "none") {
-        raw.split(",").forEach(function (part) {
-          var id = part === "mm" ? "missing_middle" : part;
-          if (REFORMS.indexOf(id) >= 0) reformOn[id] = true;
-        });
-      }
-    }
-  })();
+  var entry = new URLSearchParams(location.search);
+  var activeTab = "compare";
+  var drawer = "";
+  var stateRequestId = 0;
+  var ready = false;
   var reformWeight = { adu: 1, missing_middle: 1, tod: 1, parking: 1, fees: 1 };
   var stateCatalog = [];
   var legislationCatalog = [];
@@ -60,6 +40,7 @@
   var mapScope = "state";
   var selectedFips = null;
   var lastBand = null;
+  var sensitivityRequested = false;
   var heroBand = null;
   var heroBandLoading = false;
   var bandRequestId = 0;
@@ -107,6 +88,100 @@
   var briefingStripMount = document.getElementById("briefing-strip-mount");
   var realBillSelect = document.getElementById("real-bill-select");
   var activeBillBanner = document.getElementById("active-bill-banner");
+  var stateNotice = document.getElementById("state-notice");
+
+  function readSettings(q, bill) {
+    var enabled = (q.get("on") || "").split(",").map(function (id) {
+      return id === "mm" ? "missing_middle" : id;
+    });
+    var reforms = {};
+    REFORMS.forEach(function (id) {
+      var weight = bill && !q.has("on") ? Number(bill.reforms[id] || 0) : 1;
+      reforms[id] = { on: q.has("on") ? enabled.includes(id) : weight > 0, weight: weight || 1 };
+    });
+    var values = {};
+    ["weights", "ov"].forEach(function (key) {
+      (q.get(key) || "").split(",").forEach(function (pair) {
+        var parts = pair.split(":");
+        var name = parts[0];
+        var value = Number(parts[1]);
+        if (parts.length !== 2 || !parts[1].trim() || !Number.isFinite(value)) return;
+        if (key === "weights") {
+          if (REFORMS.includes(name) && value >= 0 && value <= 1) reforms[name].weight = value;
+        } else {
+          var spec = findCoreSpec(name);
+          if (spec && value >= spec.low && value <= spec.high) values[name] = value;
+        }
+      });
+    });
+    return { reforms: reforms, overrides: values };
+  }
+
+  function writeSettings(q, settings) {
+    var enabled = REFORMS.filter(function (id) { return settings.reforms[id].on; });
+    q.set("on", enabled.map(function (id) { return id === "missing_middle" ? "mm" : id; }).join(",") || "none");
+    var weights = REFORMS.filter(function (id) { return settings.reforms[id].weight !== 1; });
+    if (weights.length) q.set("weights", weights.map(function (id) {
+      return id + ":" + settings.reforms[id].weight;
+    }).join(","));
+    var names = Object.keys(settings.overrides).sort();
+    if (names.length) q.set("ov", names.map(function (name) {
+      return name + ":" + settings.overrides[name];
+    }).join(","));
+  }
+
+  function writeUrl() {
+    if (!ready) return;
+    var q = new URLSearchParams();
+    q.set("st", stateCode);
+    q.set("depth", studioDepth);
+    q.set("tab", activeTab);
+    q.set("scenario", scenarioId);
+    if (mapScope === "nation") q.set("scope", "nation");
+    else if (selectedFips) q.set("county", selectedFips);
+    if (coreMapMetric !== "homes") q.set("metric", coreMapMetric);
+    if (activeBill) q.set("bill", activeBill.id);
+    if (singleStairOn || activeBill) q.set("stair", singleStairOn ? "1" : "0");
+    if (activeStanceId !== "balanced") q.set("stance", activeStanceId);
+    if (drawer) q.set("drawer", drawer);
+    if (caseStep) q.set("step", caseStep);
+    if (sensitivityRequested) q.set("sensitivity", "1");
+    writeSettings(q, { reforms: reformsPayload(), overrides: overrides });
+    if (corePinned) {
+      var pin = new URLSearchParams();
+      writeSettings(pin, corePinned.settings);
+      q.set("pin", pin.toString());
+    }
+    var search = "?" + q.toString();
+    if (search !== location.search) history.replaceState(null, "", search + location.hash);
+    syncWorkspaceNavLinks();
+  }
+
+  function restoreView(q) {
+    var settings = readSettings(q, activeBill);
+    overrides = settings.overrides;
+    REFORMS.forEach(function (id) {
+      reformOn[id] = settings.reforms[id].on;
+      reformWeight[id] = settings.reforms[id].weight;
+    });
+    singleStairOn = q.has("stair") ? q.get("stair") === "1" : !!(activeBill && activeBill.single_stair);
+    if (ORDER.includes(q.get("scenario"))) scenarioId = q.get("scenario");
+    if (["lift", "bottleneck"].includes(q.get("metric"))) coreMapMetric = q.get("metric");
+    if (["affordability", "transit_climate", "fiscal_light", "fast_delivery"].includes(q.get("stance"))) {
+      activeStanceId = q.get("stance");
+    }
+    if (q.get("scope") === "nation") {
+      mapScope = "nation";
+      selectedFips = null;
+    }
+    var step = Number(q.get("step"));
+    if (Number.isSafeInteger(step) && step > 0) caseStep = step;
+    var tab = tabButtons.find(function (btn) { return btn.getAttribute("data-tab") === q.get("tab"); });
+    if (tab) activateTab(tab, true);
+    if (["states", "assumptions"].includes(q.get("drawer"))) openDrawer(q.get("drawer"));
+    renderReformMix();
+    updateOverrideBadge();
+  }
 
   function setStatus(text) {
     if (statusEl) statusEl.textContent = text || "";
@@ -155,9 +230,11 @@
       var insTab = document.getElementById("tab-insights");
       if (insTab) activateTab(insTab, true);
     }
+    writeUrl();
   }
 
   function closeDrawers() {
+    drawer = "";
     if (statesDrawer) statesDrawer.hidden = true;
     if (assumptionsDrawer) assumptionsDrawer.hidden = true;
     if (studioBackdrop) studioBackdrop.hidden = true;
@@ -165,10 +242,12 @@
     var btnAssump = document.getElementById("toggle-assumptions-drawer");
     if (btnStates) btnStates.setAttribute("aria-expanded", "false");
     if (btnAssump) btnAssump.setAttribute("aria-expanded", "false");
+    writeUrl();
   }
 
   function openDrawer(which) {
     closeDrawers();
+    drawer = which;
     if (which === "states" && statesDrawer) {
       statesDrawer.hidden = false;
       if (studioBackdrop) studioBackdrop.hidden = false;
@@ -184,6 +263,7 @@
       var closeAssump = document.getElementById("close-assumptions-drawer");
       if (closeAssump) closeAssump.focus();
     }
+    writeUrl();
   }
 
   function updateOverrideBadge() {
@@ -370,7 +450,7 @@
         mapScope = "state";
         selectedFips = null;
         closeDrawers();
-        selectState(state.code);
+        selectState(state.code).catch(fail);
       });
       stateList.appendChild(button);
     });
@@ -569,20 +649,26 @@
 
   function pinCoreCurrent() {
     if (!result) return;
-    var activeCount = REFORMS.filter(function (id) { return !!reformOn[id]; }).length;
-    var ovCount = Object.keys(overrides).length;
+    saveCorePin(result, { reforms: reformsPayload(), overrides: Object.assign({}, overrides) });
+  }
+
+  function saveCorePin(snapshot, settings) {
+    var activeCount = REFORMS.filter(function (id) { return settings.reforms[id].on; }).length;
+    var ovCount = Object.keys(settings.overrides).length;
     var label = activeCount + " of 5 reforms" + (ovCount ? " (" + ovCount + " custom)" : "");
     var byCounty = {};
-    (result.counties || []).forEach(function (c) {
+    (snapshot.counties || []).forEach(function (c) {
       byCounty[c.fips] = Number(c.combined) || 0;
     });
     corePinned = {
       state: stateCode,
       label: label,
-      packageNet: Number(result.scenarios.combined.incremental_completions) || 0,
+      settings: settings,
+      packageNet: Number(snapshot.scenarios.combined.incremental_completions) || 0,
       byCounty: byCounty
     };
     renderCorePin();
+    writeUrl();
   }
 
   function populatePinContainer(box, suffix) {
@@ -622,7 +708,7 @@
     var upBtn = box.querySelector("#core-pin-update" + suffix);
     var clBtn = box.querySelector("#core-pin-clear" + suffix);
     if (upBtn) upBtn.addEventListener("click", pinCoreCurrent);
-    if (clBtn) clBtn.addEventListener("click", function () { corePinned = null; renderCorePin(); });
+    if (clBtn) clBtn.addEventListener("click", function () { corePinned = null; renderCorePin(); writeUrl(); });
   }
 
   function renderCorePin() {
@@ -761,6 +847,8 @@
   }
 
   function schedule() {
+    writeUrl();
+    requestId += 1;
     clearTimeout(timer);
     timer = setTimeout(function () {
       simulate().catch(fail);
@@ -1366,6 +1454,7 @@
   }
 
   function renderMap() {
+    if (mapScope === "nation") writeUrl();
     renderCoreMapMetrics();
     if (!result || (!mapDoc && !geoAllDoc)) {
       mapStage.textContent = "County cartographic boundaries are loading…";
@@ -1376,11 +1465,13 @@
   }
 
   function renderStateMap() {
+    if (!result) return;
     var chosenScenario = result.scenarios[scenarioId] || result.scenarios.combined;
     mapTitle.textContent = result.name + " · " + chosenScenario.label;
     if (!selectedFips || !countyByFips(selectedFips)) {
       selectedFips = defaultFocusFips();
     }
+    writeUrl();
     var geoCounties = geoCountiesFor(stateCode);
     var width = 800;
     var height = 500;
@@ -1643,7 +1734,7 @@
       function choose() {
         mapScope = "state";
         selectedFips = null;
-        selectState(node.getAttribute("data-state"));
+        selectState(node.getAttribute("data-state")).catch(fail);
       }
       node.addEventListener("click", choose);
       node.addEventListener("keydown", function (event) {
@@ -1661,6 +1752,8 @@
       return;
     }
     var steps = caseStudy.steps || [];
+    if (caseStep >= steps.length) caseStep = 0;
+    writeUrl();
     var step = steps[caseStep] || steps[0];
     caseProgress.textContent = "Step " + (caseStep + 1) + " of " + steps.length + ". Allegheny County to Pennsylvania.";
     var related = (caseStudy.fields || []).filter(function (field) {
@@ -1704,9 +1797,11 @@
   }
 
   function loadCaseStudy() {
+    var id = requestId;
     setStatus("Opening the Pennsylvania case study…");
     return post("/api/case-study", { overrides: overrides, reforms: reformsPayload() })
       .then(function (payload) {
+        if (id !== requestId) return;
         caseStudy = payload;
         renderCase();
         setStatus("");
@@ -1734,7 +1829,10 @@
     renderMap();
     renderCorePresets();
     renderCorePin();
-    if (!document.getElementById("panel-case").hidden) renderCase();
+    if (activeTab === "case") {
+      renderCase();
+      if (!caseStudy) loadCaseStudy();
+    }
   }
 
   function renderTornado(payload) {
@@ -1846,6 +1944,8 @@
 
   function selectScenario(id) {
     scenarioId = id;
+    sensitivityRequested = false;
+    writeUrl();
     lastBand = null;
     if (result) {
       renderCards();
@@ -1871,16 +1971,22 @@
 
   async function ensureAduCompare(code) {
     var target = (code === "NH") ? "NH" : "PA";
-    if (aduCompareCache[target]) {
-      aduCompare = aduCompareCache[target];
-      return;
-    }
+    if (aduCompareCache[target]) return aduCompareCache[target];
     var doc = await request("/api/adu-compare?state=" + encodeURIComponent(target));
     aduCompareCache[target] = doc;
-    aduCompare = doc;
+    return doc;
   }
 
-  async function selectState(code, keepCountyFips) {
+  async function selectState(code, keepCountyFips, initial) {
+    var id = ++stateRequestId;
+    clearTimeout(timer);
+    requestId += 1;
+    bandRequestId += 1;
+    insightsRequestId += 1;
+    result = null;
+    insightsDoc = null;
+    parameters = [];
+    if (!initial) stateNotice.hidden = true;
     stateCode = code;
     if (activeBill && activeBill.state !== code) {
       activeBill = null;
@@ -1893,7 +1999,9 @@
     }
     overrides = {};
     corePinned = null;
+    sensitivityRequested = false;
     selectedFips = keepCountyFips || null;
+    writeUrl();
     updateOverrideBadge();
     renderRealBillSelect();
     renderActiveBillBanner();
@@ -1902,15 +2010,28 @@
     lastBand = null;
     heroBand = null;
     setStatus("Loading " + code + "…");
-    var specPromise = request("/api/assumptions?state=" + encodeURIComponent(code));
-    var bridgePromise = ensureAduCompare(code);
-    var spec = await specPromise;
-    await bridgePromise;
-    parameters = spec.parameters;
-    completionRatios = spec.completion_ratios;
+    var parts = await Promise.all([
+      request("/api/assumptions?state=" + encodeURIComponent(code)),
+      ensureAduCompare(code)
+    ]);
+    if (id !== stateRequestId) return;
+    parameters = parts[0].parameters;
+    completionRatios = parts[0].completion_ratios;
+    aduCompare = parts[1];
+    if (initial) restoreView(initial);
+    ready = true;
     renderSliders();
-    await simulate();
     markActiveState();
+    if (initial && initial.get("pin")) {
+      var pin = readSettings(new URLSearchParams(initial.get("pin")));
+      var snapshot = await post("/api/simulate", { state: code, reforms: pin.reforms, overrides: pin.overrides });
+      if (id !== stateRequestId) return;
+      saveCorePin(snapshot, pin);
+    }
+    await simulate();
+    if (id !== stateRequestId) return;
+    markActiveState();
+    if (initial && initial.get("sensitivity") === "1" && result) runSensitivity();
   }
 
   function loadHeroBand() {
@@ -1990,6 +2111,7 @@
     briefingStripMount.querySelectorAll("[data-mini-stance]").forEach(function (btn) {
       btn.addEventListener("click", function () {
         activeStanceId = btn.getAttribute("data-mini-stance") || "balanced";
+        writeUrl();
         renderBriefingStrip();
         if (insightsMount) renderInsights();
       });
@@ -2184,6 +2306,7 @@
     if (stairBox) {
       stairBox.addEventListener("change", function () {
         singleStairOn = !!stairBox.checked;
+        writeUrl();
         updateOverrideBadge();
         loadInsights();
       });
@@ -2199,6 +2322,7 @@
     insightsMount.querySelectorAll("[data-stance-id]").forEach(function (btn) {
       btn.addEventListener("click", function () {
         activeStanceId = btn.getAttribute("data-stance-id") || "balanced";
+        writeUrl();
         renderInsights();
       });
     });
@@ -2226,6 +2350,10 @@
   }
 
   async function simulate() {
+    sensitivityRequested = false;
+    writeUrl();
+    if (!parameters.length) return;
+    clearTimeout(timer);
     var id = ++requestId;
     var reforms = reformsPayload();
     var inputs = {};
@@ -2239,18 +2367,19 @@
     });
     if (id !== requestId) return;
     result = next;
+    caseStudy = null;
     window.StateframeInspector.setContext({
       result: result, inputs: inputs, reforms: reforms, comparison: aduCompare,
       get caseStudy() { return caseStudy; }
     });
+    lastBand = null;
+    tornado.innerHTML = "";
+    band.textContent = "";
     heroBand = null;
     setStatus("");
     render();
     loadHeroBand();
     loadInsights();
-    if (caseStudy && stateCode === "PA") {
-      caseStudy = null;
-    }
   }
 
   function fail(error) {
@@ -2268,6 +2397,11 @@
   }
 
   function activateTab(tab, preserveDepth) {
+    activeTab = tab.getAttribute("data-tab");
+    if (moreList && moreList.contains(tab)) {
+      moreList.hidden = false;
+      moreBtn.setAttribute("aria-expanded", "true");
+    }
     if (!preserveDepth && studioDepth === "briefing") {
       setStudioDepth("audit", true);
     }
@@ -2282,17 +2416,18 @@
       panel.hidden = !on;
       panel.classList.toggle("active", on);
     });
-    if (tab.getAttribute("data-tab") === "case" && !caseStudy) {
+    if (activeTab === "case" && !caseStudy && result) {
       loadCaseStudy();
     }
     if (tab.getAttribute("data-tab") === "cross" && !crossOut.innerHTML.trim()) {
       runCrossCheck();
     }
-    if (tab.getAttribute("data-tab") === "insights") {
+    if (activeTab === "insights" && result) {
       if (insightsDoc) renderInsights();
       else loadInsights();
     }
     if (tab.getAttribute("data-tab") === "brief" && result) renderBrief();
+    writeUrl();
   }
 
   var tabButtons = Array.prototype.slice.call(document.querySelectorAll(".tab"));
@@ -2357,7 +2492,7 @@
       if (!val) return;
       mapScope = "state";
       selectedFips = null;
-      selectState(val);
+      selectState(val).catch(fail);
     });
   }
   var btnToggleStates = document.getElementById("toggle-states-drawer");
@@ -2534,7 +2669,12 @@
     renderCase();
   });
 
-  document.getElementById("run-sensitivity").addEventListener("click", function () {
+  function runSensitivity() {
+    if (!result) return;
+    var id = requestId;
+    var scenario = scenarioId;
+    sensitivityRequested = true;
+    writeUrl();
     setStatus("Running the tornado and the seeded band…");
     post("/api/sensitivity", {
       state: stateCode,
@@ -2544,6 +2684,7 @@
       reforms: reformsPayload()
     })
       .then(function (payload) {
+        if (id !== requestId || scenario !== scenarioId || !sensitivityRequested) return;
         var scope = document.getElementById("sensitivity-scope");
         if (scope) scope.textContent = payload.scenario_label || "";
         renderTornado(payload.tornado);
@@ -2551,7 +2692,8 @@
         setStatus("");
       })
       .catch(fail);
-  });
+  }
+  document.getElementById("run-sensitivity").addEventListener("click", runSensitivity);
 
   document.getElementById("run-cross").addEventListener("click", function () {
     runCrossCheck();
@@ -2586,7 +2728,7 @@
     setStatus("");
   }
 
-  setStudioDepth(studioDepth, true);
+  setStudioDepth((entry.get("depth") || "briefing").toLowerCase(), true);
   renderReformMix();
   renderCorePresets();
   syncWorkspaceNavLinks();
@@ -2605,28 +2747,16 @@
       dataSourcesDoc = payloads[3];
       geoAllDoc = payloads[4];
       legislationCatalog = (payloads[5] && payloads[5].bills) ? payloads[5].bills : [];
-      fillAduFeeNote();
-      renderStates(payloads[0].states);
-      renderRealBillSelect();
-      if (initialBillId) {
-        var matchedBill = legislationCatalog.filter(function (b) { return b.id === initialBillId; })[0];
-        if (matchedBill) {
-          activeBill = matchedBill;
-          stateCode = matchedBill.state;
-          singleStairOn = !!matchedBill.single_stair;
-          REFORMS.forEach(function (id) {
-            var w = matchedBill.reforms && Object.prototype.hasOwnProperty.call(matchedBill.reforms, id)
-              ? Number(matchedBill.reforms[id])
-              : 0;
-            reformOn[id] = w > 0;
-            reformWeight[id] = w > 0 ? w : 1;
-          });
-          updateOverrideBadge();
-          renderReformMix();
-        }
+      var states = payloads[0].states.map(function (row) { return row.code; });
+      var requested = (entry.get("st") || "PA").trim().toUpperCase();
+      activeBill = legislationCatalog.find(function (bill) { return bill.id === entry.get("bill"); }) || null;
+      stateCode = activeBill ? activeBill.state : (states.includes(requested) ? requested : "PA");
+      if (!states.includes(requested)) {
+        stateNotice.textContent = "Unknown state " + requested + ", showing " + stateCode + ". Valid states: " + states.join(", ") + ".";
+        stateNotice.hidden = false;
       }
-      var known = (payloads[0].states || []).some(function (row) { return row.code === stateCode; });
-      return selectState(known ? stateCode : "PA", initialCountyFips);
+      renderStates(payloads[0].states);
+      return selectState(stateCode, (entry.get("county") || "").trim(), entry);
     })
     .catch(fail);
 })();

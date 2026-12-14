@@ -25,6 +25,19 @@ def test_frame_dom_bindings_match_results_json():
     assert "frame ux ok" in proc.stdout
 
 
+def test_county_briefs_use_the_full_county_name_once():
+    from src.lab.config import LAB_STATES
+    from src.lab.data import load_state
+    from src.lab.explain import brief_html, brief_markdown
+
+    for code in LAB_STATES:
+        for county in load_state(code).counties:
+            markdown = brief_markdown(code, county.fips)
+            assert "County County" not in markdown
+            assert f"## {county.name}" in markdown.splitlines()
+            assert f"<h2>{county.name}</h2>" in brief_html(markdown)
+
+
 def test_derived_figures_and_tier1_shares_bind_at_display_precision():
     from src.lab.explain import assumption_catalog, locked_results
 

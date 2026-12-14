@@ -52,7 +52,8 @@
   var stateCode = "PA";
   var scenarioId = "missing_middle";
   var unknownOn = [];
-  var selectedFips = "42003";
+  var selectedFips = null;
+  var unknownCounty = "";
   var on = new Set(["missing_middle"]);
   var mapId = "";
   var view = "map";
@@ -71,6 +72,8 @@
   var whyOpen = false;
   var timer = null;
   var requestId = 0;
+  var whyRequestId = 0;
+  var recomputeId = 0;
   var aduCompare = null;
   var aduCache = {};
   var shown = 0;
@@ -84,6 +87,7 @@
   var projBox = null;
   var mapMetric = "homes";
   var pinnedView = null;
+  var pendingPin = null;
   var labDepth = "briefing";
   var labAdjustOpen = false;
   var labBills = [];
@@ -174,6 +178,7 @@
       activeLabBill = null;
       renderLabBillSelect();
       renderLabBillBanner();
+      writeUrl();
       return;
     }
     var found = labBills.filter(function (b) { return b.id === billId; })[0];
@@ -195,7 +200,7 @@
   }
 
   function loadLabLegislation() {
-    get("/api/legislation").then(function (doc) {
+    return get("/api/legislation").then(function (doc) {
       var list = (doc && doc.bills) || [];
       labBills = list.filter(function (b) { return b.state === "PA" || b.state === "NH"; });
       renderLabBillSelect();
@@ -214,6 +219,7 @@
     document.querySelectorAll("[data-depth-btn]").forEach(function (btn) {
       btn.setAttribute("aria-pressed", btn.getAttribute("data-depth-btn") === labDepth ? "true" : "false");
     });
+    if (locked) writeUrl();
   }
 
   function setLabAdjust(open) {
@@ -221,6 +227,7 @@
     if (labAdjustEl) labAdjustEl.hidden = !labAdjustOpen;
     if (labBackdrop) labBackdrop.hidden = !labAdjustOpen;
     if (labAdjustBtn) labAdjustBtn.setAttribute("aria-expanded", labAdjustOpen ? "true" : "false");
+    writeUrl();
     if (labAdjustOpen) {
       var closeBtn = document.getElementById("close-lab-adjust");
       if (closeBtn) closeBtn.focus();
@@ -386,8 +393,8 @@
       if (idx <= 0) return;
       var name = part.slice(0, idx);
       var value = Number(part.slice(idx + 1));
-      if (!name || !isFinite(value)) return;
-      if (allowed && !allowed[name]) return;
+      if (!name || !part.slice(idx + 1).trim() || !isFinite(value)) return;
+      if (allowed && !Object.hasOwn(allowed, name)) return;
       out[name] = value;
     });
     return out;
@@ -596,9 +603,10 @@
 
   function fetchWithTimeout(url, options) {
     var controller = typeof AbortController === "function" ? new AbortController() : null;
+    // Replaying saved sliders solves every county and can exceed the normal read timeout.
     var timer = setTimeout(function () {
       if (controller) controller.abort();
-    }, 20000);
+    }, url === "/api/lab/recompute" ? 90000 : 20000);
     var opts = Object.assign({}, options || {});
     if (controller) opts.signal = controller.signal;
     return fetch(url, opts).finally(function () { clearTimeout(timer); });
@@ -627,18 +635,16 @@
   function renderStateNotice() {
     var el = document.getElementById("state-notice");
     if (!el) return;
-    if (!unknownState) {
-      el.hidden = true;
-      el.textContent = "";
-      return;
-    }
-    el.hidden = false;
-    el.textContent = "Unknown state " + unknownState + ", showing PA.";
+    var messages = [];
+    if (unknownState) messages.push("Unknown state " + unknownState + ", showing PA. Valid states: PA, NH.");
+    if (unknownCounty) messages.push("Unknown county " + unknownCounty + " for " + stateCode + ". Showing the default county.");
+    el.hidden = !messages.length;
+    el.textContent = messages.join(" ");
   }
 
   function parseUrl() {
     var q = new URLSearchParams(location.search);
-    var st = (q.get("st") || "").toUpperCase();
+    var st = (q.get("st") || "").trim().toUpperCase();
     if (st && st !== "PA" && st !== "NH") {
       unknownState = st;
       stateCode = "PA";
@@ -672,13 +678,22 @@
         mapId = BENCHMARKS.indexOf(mid) >= 0 ? mid : "";
       }
     }
-    var county = q.get("county");
-    if (county) selectedFips = county;
+    selectedFips = q.get("county");
     var v = q.get("view");
     if (v === "map" || v === "table" || v === "chart") {
       view = v;
-      if (v === "table" || v === "chart") setLabDepth("audit");
     }
+    setLabDepth(q.get("depth") || (view === "map" ? "briefing" : "audit"));
+    if (["lift", "bottleneck"].includes(q.get("metric"))) mapMetric = q.get("metric");
+    if (["name", "homes", "eligible", "feasible", "rules", "census"].includes(q.get("sort"))) {
+      tableSort = { key: q.get("sort"), dir: q.get("dir") === "asc" ? "asc" : "desc" };
+    }
+    countyQuery = q.get("find") || "";
+    if (countyFind) countyFind.value = countyQuery;
+    showAllCounties = q.get("all") === "1";
+    showAllDrivers = q.get("drivers") === "all";
+    var step = Number(q.get("walk"));
+    if (Number.isInteger(step) && WALK[step]) walkStep = step;
     if (on.size === 1) scenarioId = selectedIds()[0];
     else if (on.size === 4) scenarioId = "package";
   }
@@ -692,9 +707,29 @@
     var ov = encodeOverrides(overrides);
     if (ov) q.set("ov", ov);
     if (mapId) q.set("map", mapId === "package" ? "package" : (SHORT[mapId] || mapId));
-    if (selectedFips) q.set("county", selectedFips);
+    if (selectedFips && !unknownCounty) q.set("county", selectedFips);
     q.set("view", view);
-    history.replaceState(null, "", "?" + q.toString() + location.hash);
+    q.set("depth", labDepth);
+    if (activeLabBill) q.set("bill", activeLabBill.id);
+    if (mapMetric !== "homes") q.set("metric", mapMetric);
+    if (whyOpen) q.set("why", "1");
+    if (labAdjustOpen) q.set("drawer", "adjust");
+    if (walkStep) q.set("walk", walkStep);
+    if (showAllDrivers) q.set("drivers", "all");
+    if (showAllCounties) q.set("all", "1");
+    if (countyQuery) q.set("find", countyQuery);
+    if (tableSort.key !== "homes" || tableSort.dir !== "desc") {
+      q.set("sort", tableSort.key);
+      q.set("dir", tableSort.dir);
+    }
+    var pin = pinnedView || pendingPin;
+    if (pin) {
+      q.set("pin", pin.reforms.join(",") || "none");
+      var pinOv = encodeOverrides(pin.overrides);
+      if (pinOv) q.set("pinOv", pinOv);
+    }
+    var search = "?" + q.toString();
+    if (search !== location.search) history.replaceState(null, "", search + location.hash);
     syncLabWorkspaceLinks(onStr);
     renderStateNotice();
   }
@@ -748,7 +783,7 @@
       overrides: overrides,
       county: selectedFips
     }).then(function (doc) {
-      if (id !== mixRequestId) return null;
+      if (id !== mixRequestId || key !== currentMixKey()) return null;
       mixDoc = doc;
       mixKeyLoaded = key;
       renderAll();
@@ -758,8 +793,14 @@
     });
   }
 
-  function loadAll() {
+  function loadAll(initial) {
     var id = ++requestId;
+    pendingPin = null;
+    clearTimeout(timer);
+    recomputeId += 1;
+    whyRequestId += 1;
+    mixRequestId += 1;
+    labInsightsSeq += 1;
     var nameEl = document.getElementById("state-name");
     if (nameEl) nameEl.textContent = stateNameOf(stateCode);
     if (stateSelect) stateSelect.value = stateCode;
@@ -800,19 +841,27 @@
       if (!keepOverrides) overrides = {};
       else overrides = decodeOverrides(encodeOverrides(overrides), allowedOverrides());
       appliedOverrides = {};
-      if (stateCode === "PA") selectedFips = selectedFips || "42003";
-      else if (!countyRow(selectedFips)) selectedFips = locked.counties[0].fips;
+      if (!countyRow(selectedFips)) {
+        if (selectedFips !== null) unknownCounty = selectedFips.trim() || "(empty)";
+        selectedFips = stateCode === "PA" ? "42003" : locked.counties[0].fips;
+      }
       if (stateSelect) stateSelect.value = stateCode;
       fillAduFeeNote();
       renderTryPa();
+      if (initial && initial.get("why") === "1") setWhy(true, true);
+      if (initial && initial.get("drawer") === "adjust") setLabAdjust(true);
+      if (initial && initial.get("pin")) restorePin(initial);
       renderAll();
-      loadMix();
       loadLabInsights();
       if (keepOverrides && Object.keys(overrides).length) scheduleRecompute();
-      if (whyOpen) loadWhy();
-      setStatus("");
+      else {
+        loadMix();
+        if (whyOpen) loadWhy();
+        setStatus("");
+      }
+      return true;
     }).catch(function () {
-      showRetry(function () { loadAll(); });
+      if (id === requestId) showRetry(function () { loadAll(initial); });
     });
   }
 
@@ -822,6 +871,7 @@
     renderLabBillSelect();
     renderLabBillBanner();
     if (!locked || locked.state !== stateCode) return;
+    writeUrl();
     window.StateframeInspector.setContext({
       result: live || locked, locked: locked, overrides: appliedOverrides, ids: selectedIds(), comparison: aduCompare,
       drivers: function (sid) {
@@ -849,20 +899,24 @@
     renderModelDiff();
     renderRecon();
     setView(view, true);
-    writeUrl();
   }
 
   function changeState(code) {
     unknownState = "";
+    unknownCounty = "";
+    overrides = {};
+    urlOverridesPending = false;
     stateCode = code;
     if (activeLabBill && activeLabBill.state !== code) {
       activeLabBill = null;
     }
     selectedFips = code === "PA" ? "42003" : null;
     pinnedView = null;
+    pendingPin = null;
     walkStep = 0;
     shown = 0;
     animToken += 1;
+    writeUrl();
     loadAll();
   }
 
@@ -1511,11 +1565,14 @@
       btn.addEventListener("click", function () {
         mapMetric = btn.getAttribute("data-map-metric") || "homes";
         renderMap();
+        writeUrl();
       });
     });
   }
 
   function chooseCounty(fips) {
+    if (!locked || locked.state !== stateCode || !countyRow(fips)) return;
+    unknownCounty = "";
     selectedFips = fips;
     if (walkStep === 2) walkStep = 3;
     renderMap();
@@ -2009,6 +2066,7 @@
 
   function applyPreset(presetId) {
     var preset = LAB_PRESETS.filter(function (p) { return p.id === presetId; })[0] || LAB_PRESETS[0];
+    activeLabBill = null;
     on = new Set(preset.reforms);
     scenarioId = preset.reforms.length === 4 ? "package" : (preset.reforms[0] || "selection");
     mapId = "";
@@ -2051,6 +2109,35 @@
     });
   }
 
+  // Share only Bill A's inputs. Rebuild its statewide and county values from the same APIs as Bill B.
+  function restorePin(q) {
+    var ids = q.get("pin").split(",");
+    if (q.get("pin") === "none") ids = [];
+    if (new Set(ids).size !== ids.length || ids.some(function (id) { return !BENCHMARKS.includes(id); })) return;
+    var values = decodeOverrides(q.get("pinOv"), allowedOverrides());
+    var pin = { reforms: ids, overrides: values };
+    pendingPin = pin;
+    var isMix = ids.length === 2 || ids.length === 3;
+    var pending = isMix
+      ? post("/api/lab/mix", { state: stateCode, reforms: ids, overrides: values })
+      : Object.keys(values).length
+        ? post("/api/lab/recompute", { state: stateCode, overrides: values })
+        : Promise.resolve(locked);
+    pending.then(function (doc) {
+      if (pin !== pendingPin) return;
+      var sid = ids.length === 4 ? "package" : ids[0];
+      function central(row) {
+        if (!ids.length) return 0;
+        return isMix ? row.central : row.results[sid].central;
+      }
+      var byCounty = {};
+      doc.counties.forEach(function (row) { byCounty[row.fips] = central(row); });
+      savePin(ids, values, central(doc.statewide), byCounty);
+    }).catch(function (err) {
+      if (pin === pendingPin) setStatus("Could not restore pinned bill: " + err.message);
+    });
+  }
+
   function pinCurrent() {
     var byCounty = {};
     var total = 0;
@@ -2061,10 +2148,15 @@
       });
     }
     var ids = locked ? selectedIds() : Array.from(on);
+    return savePin(ids, overrides, total, byCounty);
+  }
+
+  function savePin(ids, values, total, byCounty) {
+    pendingPin = null;
     var label = ids.length === 4
       ? "All 4 bills"
       : (ids.length ? ids.map(function (k) { return CHIP_LABEL[k] || k; }).join(" + ") : "No reforms");
-    var ovCount = Object.keys(overrides).length;
+    var ovCount = Object.keys(values).length;
     if (ovCount) label += " (" + ovCount + " custom)";
     pinnedView = {
       state: stateCode,
@@ -2072,15 +2164,18 @@
       total: total,
       byCounty: byCounty,
       reforms: ids.slice(),
-      overrides: Object.assign({}, overrides)
+      overrides: Object.assign({}, values)
     };
     if (locked) renderPinBox();
+    writeUrl();
     return pinnedView;
   }
 
   function clearPin() {
+    pendingPin = null;
     pinnedView = null;
     if (locked) renderPinBox();
+    writeUrl();
   }
 
   function renderPinBox() {
@@ -2191,14 +2286,18 @@
   }
 
   function scheduleRecompute() {
+    recomputeId += 1;
     setStatus("Recomputing central, zoning, and ACS band…");
     clearTimeout(timer);
     timer = setTimeout(runRecompute, 280);
   }
 
   function runRecompute() {
+    clearTimeout(timer);
+    if (!locked || locked.state !== stateCode) return;
+    var id = ++recomputeId;
     var names = Object.keys(overrides);
-      if (!names.length) {
+    if (!names.length) {
       live = null;
       appliedOverrides = {};
       envelopeNote.textContent = drawsNote();
@@ -2208,9 +2307,8 @@
       setStatus("");
       return;
     }
-    var id = ++requestId;
     post("/api/lab/recompute", { state: stateCode, overrides: overrides, county: selectedFips }).then(function (doc) {
-      if (id !== requestId) return;
+      if (id !== recomputeId) return;
       live = doc;
       appliedOverrides = {};
       Object.keys(doc.overrides || overrides).forEach(function (name) {
@@ -2223,24 +2321,25 @@
       var t = packageTotal();
       setStatus("Updated. Middle estimate " + signed(t.c) + ". Reference range — from default assumptions, not recomputed.");
     }).catch(function (err) {
-      if (id !== requestId) return;
+      if (id !== recomputeId) return;
       setStatus(err.message);
     });
   }
 
-  function setWhy(open) {
+  function setWhy(open, restoring) {
     whyOpen = open;
     whyEl.hidden = !open;
     whyToggle.setAttribute("aria-expanded", open ? "true" : "false");
     whyToggle.textContent = open ? "Close the Why drawer" : "Open the Why drawer";
-    if (open) {
+    if (open && !restoring) {
       if (walkStep === 3) walkStep = 4;
       loadWhy();
       renderWalk();
       whyEl.focus();
-    } else {
+    } else if (!open) {
       whyToggle.focus();
     }
+    writeUrl();
   }
 
   function whyRequest() {
@@ -2263,13 +2362,16 @@
   }
 
   function loadWhy() {
+    var id = ++whyRequestId;
     if (!selectedFips) { whyBody.innerHTML = "<p>Pick a county.</p>"; return; }
     post("/api/lab/why", whyRequest()).then(function (doc) {
+      if (id !== whyRequestId) return;
       whyDoc = doc;
       renderWhy();
       renderKeyPoints();
       renderSources();
     }).catch(function () {
+      if (id !== whyRequestId) return;
       whyBody.textContent = "";
       whyBody.appendChild(document.createTextNode("Couldn't load this explanation. "));
       var retry = document.createElement("button");
@@ -2748,6 +2850,13 @@
   }
 
   function tryPennsylvania() {
+    unknownState = "";
+    unknownCounty = "";
+    activeLabBill = null;
+    if (stateCode !== "PA") {
+      pinnedView = null;
+      overrides = {};
+    }
     stateCode = "PA";
     on = new Set(BENCHMARKS);
     scenarioId = "package";
@@ -2940,6 +3049,7 @@
     if (moreDrivers) {
       showAllDrivers = !showAllDrivers;
       renderDrivers();
+      writeUrl();
       return;
     }
     var adjust = event.target.closest ? event.target.closest(".driver-adjust") : null;
@@ -2958,6 +3068,7 @@
     if (showCounties) {
       showAllCounties = !showAllCounties;
       renderTable();
+      writeUrl();
       return;
     }
     var sortBtn = event.target.closest ? event.target.closest(".sort") : null;
@@ -2966,6 +3077,7 @@
       if (tableSort.key === key) tableSort.dir = tableSort.dir === "asc" ? "desc" : "asc";
       else tableSort = { key: key, dir: key === "name" ? "asc" : "desc" };
       renderTable();
+      writeUrl();
     }
   });
   var countyFind = document.getElementById("county-find");
@@ -2973,6 +3085,7 @@
     countyFind.addEventListener("input", function () {
       countyQuery = countyFind.value || "";
       renderTable();
+      writeUrl();
     });
     countyFind.addEventListener("keydown", function (event) {
       if (event.key === "Enter" && locked) {
@@ -3077,12 +3190,7 @@
   document.getElementById("reset").addEventListener("click", function () {
     activeLabBill = null;
     overrides = {};
-    live = null;
-    envelopeNote.textContent = drawsNote();
-    renderAll();
-    loadMix();
-    if (whyOpen) loadWhy();
-    setStatus("");
+    runRecompute();
   });
 
   document.getElementById("export-md").addEventListener("click", function () {
@@ -3140,9 +3248,22 @@
   if (stateSelect) stateSelect.value = stateCode;
   var q = new URLSearchParams(location.search);
   var shouldTry = q.get("try") === "1";
-  loadLabLegislation();
-  loadAll().then(function () {
-    if (shouldTry) tryPennsylvania();
-    loadChecked();
-  });
+  var legislation = loadLabLegislation();
+  function start() {
+    if (requestId) return;
+    if (q.get("bill")) {
+      activeLabBill = labBills.find(function (b) { return b.id === q.get("bill"); }) || null;
+      if (activeLabBill && !unknownState) {
+        stateCode = activeLabBill.state;
+        if (!q.has("on")) on = new Set(activeLabBill.lab_reforms || BENCHMARKS);
+      } else activeLabBill = null;
+    }
+    loadAll(q).then(function (loaded) {
+      if (!loaded) return;
+      if (shouldTry) tryPennsylvania();
+      loadChecked();
+    });
+  }
+  if (q.get("bill")) legislation.then(start);
+  else start();
 })();
