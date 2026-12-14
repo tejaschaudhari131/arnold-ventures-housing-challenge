@@ -79,11 +79,10 @@ for (const code of ["PA", "NH"]) {
     };
     const head = Frame.headlineParts(opts);
     const withoutYear = Frame.headlineParts({ ...opts, endYear: "" });
-    const text = withoutYear.html.replace(/<[^>]*>/g, "").replace(/\s+/g, " ");
-    if (/\bby in\b/i.test(text) || !text.includes("In " + doc.name + " under the stated assumptions")) {
-      throw new Error(code + " " + sid + " missing-year headline: " + text);
+    if (!withoutYear.html.includes('<p class="baseline-line">In ' + doc.name + " under the stated assumptions")) {
+      throw new Error(code + " " + sid + " missing-year headline must start with the state, not 'By in'");
     }
-    if (!head.html.replace(/<[^>]*>/g, "").includes("By " + opts.endYear + " in " + doc.name)) {
+    if (!head.html.includes("By " + Fmt.bind(opts.paths.endYear, opts.endYear) + " in " + doc.name)) {
       throw new Error(code + " " + sid + " missing year or state");
     }
     if (head.html.indexOf("range-hero") > head.html.indexOf("middle-est")) {
