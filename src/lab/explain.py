@@ -1149,7 +1149,7 @@ def brief_markdown(
         else:
             source = next(c for c in locked["counties"] if c["fips"] == county.fips)
         lines += [
-            f"## {county.name} County",
+            f"## {county.name}",
             "",
             f"ADU coverage {source['coverage']['adu']:.1%}."
             + (" Walkthrough county for Pennsylvania." if county.fips == "42003" else ""),
