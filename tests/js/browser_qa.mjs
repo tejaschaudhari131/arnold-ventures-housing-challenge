@@ -1,5 +1,6 @@
 import { readFileSync } from "node:fs";
 import { createContext, runInContext } from "node:vm";
+import assert from "node:assert/strict";
 
 function extractFunctions(source, names) {
   let out = "";
@@ -22,8 +23,9 @@ function extractFunctions(source, names) {
   return out;
 }
 
-function loadLab(search) {
-  const hrefBox = { value: "http://127.0.0.1/lab" + search };
+function loadPage(script, search, fetch = () => Promise.reject(new Error("offline"))) {
+  const location = new URL("http://127.0.0.1/" + search);
+  const elements = new Map();
   function el() {
     const node = {
       hidden: true,
@@ -35,8 +37,9 @@ function loadLab(search) {
       dataset: {},
       classList: { toggle() {}, add() {}, remove() {} },
       setAttribute() {},
+      removeAttribute() {},
       getAttribute() { return null; },
-      addEventListener() {},
+      addEventListener(type, handler) { this[type] = handler; },
       removeEventListener() {},
       appendChild() {},
       querySelectorAll() { return []; },
@@ -48,7 +51,10 @@ function loadLab(search) {
     return node;
   }
   const document = {
-    getElementById() { return el(); },
+    getElementById(id) {
+      if (!elements.has(id)) elements.set(id, el());
+      return elements.get(id);
+    },
     querySelectorAll() { return []; },
     querySelector() { return el(); },
     addEventListener() {},
@@ -59,9 +65,9 @@ function loadLab(search) {
   const sandbox = {
     window: {},
     document,
-    location: { search, hash: "", href: hrefBox.value },
-    history: { replaceState() {} },
-    fetch() { return Promise.reject(new Error("offline")); },
+    location,
+    history: { replaceState(_state, _title, next) { location.href = new URL(next, location); } },
+    fetch,
     localStorage: { getItem() { return "1"; }, setItem() {} },
     URLSearchParams,
     Array,
@@ -81,10 +87,73 @@ function loadLab(search) {
   sandbox.globalThis = sandbox;
   sandbox.window.matchMedia = () => ({ matches: true });
   createContext(sandbox);
-  const source = readFileSync(new URL("../../src/web/static/lab.js", import.meta.url), "utf8");
+  const source = readFileSync(new URL(`../../src/web/static/${script}.js`, import.meta.url), "utf8");
   runInContext(source, sandbox);
-  return sandbox.StateframeLab;
+  return sandbox;
 }
+
+function loadLab(search) {
+  return loadPage("lab", search).StateframeLab;
+}
+
+const settle = () => new Promise(resolve => setImmediate(resolve));
+const json = data => ({ ok: true, headers: { get: () => "application/json" }, json: async () => data });
+const requests = [];
+let releaseNH;
+const studio = loadPage("app", "?st=ZZ&depth=audit&scenario=tod&on=mm,tod&weights=tod:0.5&ov=cost:7,other:2#main",
+  async (url, options) => {
+    if (url === "/api/states") return json({ states: [{ code: "PA" }, { code: "NH" }, { code: "CT" }] });
+    if (url === "/api/assumptions?state=NH") await new Promise(resolve => { releaseNH = resolve; });
+    if (url.startsWith("/api/assumptions")) return json({ parameters: [{ name: "cost", low: 0, high: 10, central: 5 }] });
+    if (url === "/api/simulate") {
+      requests.push(JSON.parse(options.body));
+      return new Promise(() => {});
+    }
+    return json({});
+  });
+await settle();
+assert.match(studio.document.getElementById("state-notice").textContent, /ZZ.*PA.*Valid states: PA, NH, CT/);
+assert.equal(studio.location.searchParams.get("st"), "PA");
+assert.equal(studio.location.hash, "#main");
+assert.equal(studio.location.searchParams.get("scenario"), "tod");
+assert.equal(studio.location.searchParams.get("depth"), "audit");
+assert.equal(studio.location.searchParams.get("on"), "mm,tod");
+assert.deepEqual(requests[0].reforms.tod, { on: true, weight: 0.5 });
+assert.deepEqual(requests[0].overrides, { cost: 7 });
+const picker = studio.document.getElementById("studio-state-select");
+picker.value = "NH";
+picker.change();
+picker.value = "CT";
+picker.change();
+await settle();
+releaseNH();
+await settle();
+assert.deepEqual(requests.map(r => r.state), ["PA", "CT"]);
+assert.equal(studio.location.searchParams.get("st"), "CT");
+assert.equal(studio.location.searchParams.has("ov"), false);
+
+for (const [st, invalid, fallback] of [["PA", "99999", "42003"], ["NH", "42003", "33001"]]) {
+  const data = JSON.parse(readFileSync(new URL(`../../data/sample/lab/results_${st}.json`, import.meta.url)));
+  const lab = loadPage("lab", `?st=${st}&county=${invalid}&view=chart&depth=markup&on=none&metric=lift`,
+    async url => json(url.startsWith("/api/lab/results") ? data : { parameters: [], counties: [] }));
+  await settle();
+  assert.equal(lab.location.searchParams.has("county"), false);
+  assert.match(lab.document.getElementById("state-notice").textContent, new RegExp(`Unknown county ${invalid}`));
+  assert.equal(lab.StateframeLab.whyRequest().county, fallback);
+  assert.equal(lab.location.searchParams.get("metric"), "lift");
+  assert.equal(lab.location.searchParams.get("depth"), "markup");
+  assert.equal(lab.location.searchParams.get("on"), "none");
+  const county = lab.document.getElementById("county-select");
+  county.value = data.counties[2].fips;
+  county.change();
+  assert.equal(lab.location.searchParams.get("county"), county.value);
+  assert.equal(lab.document.getElementById("state-notice").hidden, true);
+}
+
+const note = loadPage("brief", "?st=ZZ&on=none#answer", () => new Promise(() => {}));
+assert.match(note.document.getElementById("state-notice").textContent, /ZZ.*Valid states:/);
+assert.equal(note.location.search, "?st=PA&model=county&on=none");
+assert.equal(note.location.hash, "#answer");
 
 const unknown = loadLab("?st=PA&on=not_a_reform&county=42001");
 const unknownWhy = unknown.whyRequest();
