@@ -149,13 +149,13 @@
     var share = pctOf(opts.middle, opts.baseline);
     var pctText = share == null ? "No data" : (share * 100).toFixed(1) + "%";
     var draws = opts.draws == null ? "" : String(opts.draws);
+    var locationLead = opts.endYear ? "By " + bind(paths.endYear, esc(opts.endYear)) + " in " : "In ";
     var html = '<p class="range-kicker">' + esc(kicker) + "</p>" +
       '<p class="range-hero">' + lead + "</p>" +
       '<p class="middle-est">Middle estimate ' + middle + ". " +
       Fmt.tipButton("What middle estimate means", MIDDLE_TIP + (draws ? " Runs: " + draws + "." : "")) +
       "</p>" +
-      "<p class=\"baseline-line\">By " + bind(paths.endYear, esc(opts.endYear || "")) +
-      " in " + esc(opts.stateName || "") +
+      '<p class="baseline-line">' + locationLead + esc(opts.stateName || "") +
       " under the stated assumptions. That is on top of " +
       bind(paths.baseline, homes(opts.baseline)) +
       " expected without these reforms (" +

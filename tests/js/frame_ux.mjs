@@ -78,6 +78,14 @@ for (const code of ["PA", "NH"]) {
       }
     };
     const head = Frame.headlineParts(opts);
+    const withoutYear = Frame.headlineParts({ ...opts, endYear: "" });
+    const text = withoutYear.html.replace(/<[^>]*>/g, "").replace(/\s+/g, " ");
+    if (/\bby in\b/i.test(text) || !text.includes("In " + doc.name + " under the stated assumptions")) {
+      throw new Error(code + " " + sid + " missing-year headline: " + text);
+    }
+    if (!head.html.replace(/<[^>]*>/g, "").includes("By " + opts.endYear + " in " + doc.name)) {
+      throw new Error(code + " " + sid + " missing year or state");
+    }
     if (head.html.indexOf("range-hero") > head.html.indexOf("middle-est")) {
       throw new Error(code + " " + sid + " middle appears before the range");
     }
