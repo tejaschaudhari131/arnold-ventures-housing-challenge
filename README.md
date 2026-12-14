@@ -78,13 +78,19 @@ Lab results, from a clean checkout after setup:
 
 ```bash
 PYTHONPATH=. .venv/bin/python -m src.lab.check            # fingerprint check, a few seconds
-PYTHONPATH=. .venv/bin/python -m src.lab.results          # full regeneration, about 7 minutes
+PYTHONPATH=. .venv/bin/python -m src.lab.results          # full regeneration; timing below
 PYTHONPATH=. .venv/bin/python -m src.lab.results --draws 20   # quicker smoke run, not the published envelope
 PYTHONPATH=. .venv/bin/python -m src.lab.run --state PA --county Allegheny
 bash scripts/run.sh                                       # then open http://127.0.0.1:8080/lab
 ```
 
-`python -m src.lab.results` recomputes the 2,000-draw envelope and writes `data/cache/lab/`. On an 8-core machine that is about 7 minutes (Pennsylvania about 6 minutes, New Hampshire about 1 minute). `python -m src.lab.check` compares the committed fingerprints in `data/sample/lab/results_*.json` with a fresh hash of the inputs and exits nonzero on a mismatch. It does not rerun the envelope. `--draws` shortens a regeneration; those files will not match the published fingerprints.
+`python -m src.lab.results` recomputes the 2,000-draw envelope and writes `data/cache/lab/`.
+Lab regeneration alone took **64 minutes 46 seconds** on Windows with Python 3.12.5
+and a six-core Intel Core i5-11400H at 2.70 GHz (PA 53m 40s, NH 11m 04s,
+plus startup). Other tests and a second regeneration were running concurrently.
+This is a measured example, not a runtime guarantee.
+
+`python -m src.lab.check` compares the committed fingerprints in `data/sample/lab/results_*.json` with a fresh hash of the inputs and exits nonzero on a mismatch. It does not rerun the envelope. `--draws` shortens a regeneration; those files will not match the published fingerprints.
 
 Write the comparison files instead of starting the server:
 

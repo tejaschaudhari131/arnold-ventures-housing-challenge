@@ -63,7 +63,9 @@ def test_regenerated_guard_checks_data_not_just_inputs(tmp_path, monkeypatch):
 def test_readme_documents_regen_time_and_hud_fmr():
     readme = (Path(__file__).resolve().parents[1] / "README.md").read_text(encoding="utf-8")
     provenance = (Path(__file__).resolve().parents[1] / "docs" / "DATA_PROVENANCE.md").read_text(encoding="utf-8")
-    assert "about 7 minutes" in readme
+    assert "Lab regeneration alone took" in readme
+    assert "make reproduce" in readme
+    assert r"python scripts\reproduce.py" in readme
     assert "python -m src.lab.check" in readme
     assert "https://www.huduser.gov/portal/datasets/fmr/fmr2026/FY26_FMRs.xlsx" in readme
     assert "2026-10-31" in readme
