@@ -10,10 +10,13 @@ import json
 
 from src.data.schema import CHALLENGE_STATES
 from src.export.report import comparison_rows, simulate_many, to_csv, to_json, to_markdown
+from src.lab.config import LAB_STATES
+from src.lab.explain import county_csv, locked_results
 from src.model.crossval import cross_validate_state
-from src.model.engine import simulate_state
+from src.model.engine import SCENARIO_ORDER, simulate_state
 from src.model.provenance import TAGS, untagged_numbers
 from src.model.sensitivity import monte_carlo, tornado
+from src.web.server import App
 
 
 def test_every_simulation_field_is_tagged(bundle):
@@ -94,3 +97,38 @@ def test_sensitivity_and_crosscheck_numbers_are_tagged(bundle):
     assert band["provenance"]["p10"] == "calculated"
     assert band["provenance"]["seed"] == "assumed"
     assert "crosses_zero" in band
+
+
+def test_screening_exports_match_each_state_and_scenario_at_display_precision():
+    app = App()
+    for code in CHALLENGE_STATES:
+        displayed = app.simulate({"state": code})["scenarios"]
+        rows = list(csv.DictReader(io.StringIO(app.export(code, "csv")[0].decode())))
+        [exported] = json.loads(app.export(code, "json")[0])["results"]
+        table = app.export(code, "md")[0].decode().splitlines()[2].strip("|").split("|")
+        assert exported["state"] == table[0].strip() == code
+        assert [row["scenario"] for row in rows] == list(SCENARIO_ORDER)
+        for row, cell in zip(rows, table[3:], strict=True):
+            scenario = row["scenario"]
+            key = "completions_5yr" if scenario == "baseline" else "incremental_completions"
+            value = displayed[scenario][key]
+            assert row["state"] == code
+            assert exported["scenarios"][scenario][key] == value
+            assert float(row[key]) == round(value, 1)
+            assert cell.strip() == f"{value:,.0f} [calculated]"
+
+
+def test_lab_county_csv_matches_published_estimates_and_ranges():
+    for code in LAB_STATES:
+        counties = locked_results(code)["counties"]
+        expected = {
+            (county["fips"], scenario): row
+            for county in counties
+            for scenario, row in county["results"].items()
+        }
+        for row in csv.DictReader(io.StringIO(county_csv(code))):
+            result = expected.pop((row["fips"], row["scenario"]))
+            for field in ("central", "p10", "p90"):
+                column = field if field == "central" else f"envelope_{field}"
+                assert float(row[column]) == result[field]
+        assert not expected
