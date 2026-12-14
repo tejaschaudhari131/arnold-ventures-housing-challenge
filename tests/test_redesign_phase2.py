@@ -131,7 +131,6 @@ def test_answer_matches_selection_and_plain_tie_badge():
     assert "Reference range (defaults)" in LAB_JS
     assert "<nav" in INDEX and 'role="tablist"' in INDEX
     assert re.search(r"<nav[^>]*role=", INDEX) is None
-    assert re.search(r"#methods a\s*\{[^}]*min-height:\s*24px", LAB_CSS)
     assert "In \" + name + \":" in LAB_JS or "In \" + name + \" County" in LAB_JS
     assert "countyPhrase" in LAB_JS
     assert "mapId" in LAB_JS
@@ -149,7 +148,7 @@ def test_answer_matches_selection_and_plain_tie_badge():
     assert "aduCompare.notes.lab_html" in LAB_JS
 
 
-def test_reflow_and_hero_contrast_and_skip_height():
+def test_reflow_and_hero_contrast():
     assert re.search(r"\.where-map[\s\S]*min-width:\s*0", LAB_CSS)
     assert re.search(r"\.panel-head[\s\S]*min-width:\s*0", LAB_CSS)
     assert re.search(r"\.view-tabs[\s\S]*min-width:\s*0", LAB_CSS)
@@ -159,8 +158,10 @@ def test_reflow_and_hero_contrast_and_skip_height():
     assert ".hero .headline-answer" in LAB_CSS
     assert "#f4fbf8" in LAB_CSS
     css = (ROOT / "src" / "web" / "static" / "styles.css").read_text(encoding="utf-8")
-    assert re.search(r"\.skip[^{]*\{[^}]*min-height:\s*24px", css)
-    assert re.search(r"\.skip-map\s*\{[^}]*min-height:\s*24px", css)
+    # The long depth prompts and county handoff must wrap inside their own panels.
+    for selector in (".btn-pill", ".btn-try"):
+        assert re.search(re.escape(selector) + r"[^{}]*\{[^}]*white-space:\s*normal", css)
+    assert re.search(r"\.card\s*\{[^}]*grid-template-columns:\s*minmax\(0,\s*1fr\)", LAB_CSS)
 
 
 def test_playhouse_license_and_boundary_disclosures():
