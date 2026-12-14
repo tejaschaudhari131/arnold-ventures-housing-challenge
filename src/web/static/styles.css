@@ -2285,3 +2285,39 @@ tr.selected-row td { background: var(--green-soft); }
     scroll-behavior: auto !important;
   }
 }
+
+/* --- What this means: takeaways, engine reconciliation, reproduce --- */
+.takeaways-card { margin-top: 12px; }
+.takeaway-list { margin: 8px 0 12px; padding-left: 1.2em; line-height: 1.55; }
+.takeaway-list li { margin-bottom: 8px; }
+.takeaway-src { display: block; font-size: 0.8rem; color: var(--muted); margin-top: 2px; }
+.takeaway-src code, .takeaway-steps code, .takeaway-table code { font-family: var(--mono); font-size: 0.78rem; overflow-wrap: anywhere; }
+.takeaway-detail { border-top: 1px solid var(--line); padding: 4px 0; }
+.takeaway-detail > summary {
+  min-height: var(--control);
+  display: flex;
+  align-items: center;
+  cursor: pointer;
+  font-weight: 600;
+  color: var(--navy-ink);
+}
+.takeaway-detail > summary:focus-visible { outline: 3px solid var(--navy); outline-offset: 2px; }
+.table-scroll { overflow-x: auto; }
+.takeaway-table { width: 100%; border-collapse: collapse; font-size: 0.88rem; }
+.takeaway-table caption { text-align: left; color: var(--muted); font-size: 0.8rem; padding-bottom: 6px; caption-side: top; }
+.takeaway-table th, .takeaway-table td { border-bottom: 1px solid var(--line); padding: 6px 8px; text-align: left; vertical-align: top; }
+.takeaway-table td:nth-child(2), .takeaway-table td:nth-child(3) { white-space: nowrap; font-variant-numeric: tabular-nums; }
+.takeaway-band { display: block; color: var(--muted); font-size: 0.78rem; }
+.takeaway-steps { padding-left: 1.2em; line-height: 1.6; }
+.takeaway-steps .btn-pill { min-height: var(--control); }
+.takeaway-recipe {
+  background: var(--paper);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+  padding: 8px;
+  font-family: var(--mono);
+  font-size: 0.78rem;
+  overflow-x: auto;
+}
+details.takeaway-src > summary { min-height: var(--control); display: inline-flex; align-items: center; cursor: pointer; }
+details.takeaway-src > summary:focus-visible { outline: 3px solid var(--navy); outline-offset: 2px; }

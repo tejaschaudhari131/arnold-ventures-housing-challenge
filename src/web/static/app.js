@@ -57,6 +57,8 @@
   var singleStairOn = false;
   var activeStanceId = "balanced";
   var insightsRequestId = 0;
+  var takeawaysRequestId = 0;
+  var takeawaysDoc = null;
 
   var statusEl = document.getElementById("status");
   var stateList = document.getElementById("state-list");
@@ -89,6 +91,7 @@
   var realBillSelect = document.getElementById("real-bill-select");
   var activeBillBanner = document.getElementById("active-bill-banner");
   var stateNotice = document.getElementById("state-notice");
+  var takeawaysEl = document.getElementById("takeaways");
 
   function readSettings(q, bill) {
     var enabled = (q.get("on") || "").split(",").map(function (id) {
@@ -2387,6 +2390,82 @@
     render();
     loadHeroBand();
     loadInsights();
+    loadTakeaways();
+  }
+
+  function loadTakeaways() {
+    if (!takeawaysEl) return;
+    var tid = ++takeawaysRequestId;
+    takeawaysEl.innerHTML = '<p class="help">Reading what this result means…</p>';
+    post("/api/takeaways", { state: stateCode, overrides: overrides, reforms: reformsPayload() })
+      .then(function (doc) {
+        if (tid !== takeawaysRequestId) return;
+        takeawaysDoc = doc;
+        renderTakeaways();
+      })
+      .catch(function () {
+        if (tid !== takeawaysRequestId) return;
+        takeawaysEl.innerHTML = '<p class="help">Takeaways are unavailable right now. The numbers above are unaffected.</p>';
+      });
+  }
+
+  function sourceChips(paths) {
+    var codes = paths.map(function (path) { return "<code>" + escapeHtml(path) + "</code>"; }).join(" ");
+    if (paths.length <= 2) return '<span class="takeaway-src">Source: ' + codes + "</span>";
+    return '<details class="takeaway-src"><summary>Sources (' + paths.length + ")</summary>" + codes + "</details>";
+  }
+
+  function reconcileHtml(rec) {
+    var rows = rec.rows.map(function (row) {
+      var lab = row.lab === null || row.lab === undefined ? "Not modeled" : integer(row.lab);
+      var band = row.lab !== null && row.lab !== undefined && row.lab_p10 !== null && row.lab_p90 !== null &&
+        isFinite(Number(row.lab_p10)) && isFinite(Number(row.lab_p90)) && row.id !== "baseline"
+        ? '<span class="takeaway-band">' + integer(row.lab_p10) + "–" + integer(row.lab_p90) + "</span>" : "";
+      return "<tr><th scope=\"row\">" + escapeHtml(row.label) + "</th><td>" + integer(row.screening) +
+        "</td><td>" + lab + band + "</td><td>" + escapeHtml(row.reason) + "</td></tr>";
+    }).join("");
+    return '<details class="takeaway-detail" id="why-two-numbers"><summary>Why does the Lot Lab give a different number for ' +
+      escapeHtml(rec.name) + "?</summary>" +
+      "<p>" + escapeHtml(rec.summary) + "</p>" +
+      '<div class="table-scroll"><table class="takeaway-table"><caption>Extra homes over five years, published defaults. Lab range is the 10th–90th percentile. Lab fingerprint <code>' +
+      escapeHtml(rec.lab_fingerprint || "") + "</code>.</caption>" +
+      '<thead><tr><th scope="col">Item</th><th scope="col">Screen</th><th scope="col">Lot Lab</th><th scope="col">Why they differ</th></tr></thead>' +
+      "<tbody>" + rows + "</tbody></table></div></details>";
+  }
+
+  function reproduceHtml(rep) {
+    var recipe = JSON.stringify(rep.recipe, null, 2);
+    return '<details class="takeaway-detail" id="reproduce-view"><summary>Reproduce this exact view on your computer</summary>' +
+      "<ol class=\"takeaway-steps\">" +
+      "<li>Clone the repository at commit <code>" + escapeHtml(String(rep.commit).slice(0, 12)) + "</code> and run <code>bash scripts/setup.sh</code>.</li>" +
+      '<li><button type="button" class="btn-pill" id="download-recipe">Download this view\'s recipe</button> (saves <code>stateframe-view.json</code>).</li>' +
+      "<li>Run <code>" + escapeHtml(rep.command) + "</code>. It prints the same package total: <strong>" + integer(rep.headline) + "</strong> extra homes.</li>" +
+      "</ol>" +
+      '<pre class="takeaway-recipe" aria-label="Recipe JSON">' + escapeHtml(recipe) + "</pre></details>";
+  }
+
+  function renderTakeaways() {
+    if (!takeawaysEl || !takeawaysDoc || takeawaysDoc.state !== stateCode) return;
+    var items = takeawaysDoc.takeaways.map(function (item) {
+      return "<li>" + escapeHtml(item.text) + " " + sourceChips(item.paths) + "</li>";
+    }).join("");
+    takeawaysEl.innerHTML =
+      '<div class="panel-head"><div><p class="step-kicker">In plain words</p><h2>What this means</h2></div></div>' +
+      '<ul class="takeaway-list">' + items + "</ul>" +
+      (takeawaysDoc.reconciliation ? reconcileHtml(takeawaysDoc.reconciliation) : "") +
+      reproduceHtml(takeawaysDoc.reproduce);
+    var dl = document.getElementById("download-recipe");
+    if (dl) dl.addEventListener("click", function () {
+      var blob = new Blob([JSON.stringify(takeawaysDoc.reproduce.recipe, null, 2) + "\n"], { type: "application/json" });
+      var url = URL.createObjectURL(blob);
+      var link = document.createElement("a");
+      link.href = url;
+      link.download = "stateframe-view.json";
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+      URL.revokeObjectURL(url);
+    });
   }
 
   function fail(error) {

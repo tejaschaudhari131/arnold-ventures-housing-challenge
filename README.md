@@ -24,6 +24,8 @@ Stateframe compares a calibrated baseline with five benchmark reforms, plus a co
 - Run the tier-1 states through the incomplete-data estimator and see the error, or inspect where uncertainty comes from (behavioral & cost band vs. unmapped local zoning vs. Census MOE).
 - Toggle **Inspect numbers** (or `Alt+Click` any figure) to open live provenance and equation lineage on any displayed number, use **Committee amendment presets**, **Pin & Compare (A vs. B)**, or color counties by **Primary bottleneck** (*Zoning-locked*, *Fee-sensitive*, *Rent/cost-constrained*).
 - Open `/deck` (or run `PYTHONPATH=. .venv/bin/python scripts/build_deck.py`) for a 16-slide data-bound executive presentation deck ready for Print-to-PDF, paired with `docs/DEMO_SCRIPT.md`.
+- Read **What this means** under the headline: plain-language takeaways, each citing the result fields it comes from; for PA and NH, a table explaining why the Lot Lab's number differs from the screen's; and **Reproduce this exact view**, which downloads a recipe that `python -m src.cli view --recipe stateframe-view.json` reruns to the same total.
+- Add a state from data alone: see `docs/ADD_A_STATE.md` and `tests/test_add_a_state.py`.
 - Export CSV, JSON, and Markdown. Every numeric field in the CSV and JSON carries an observed, assumed, or calculated tag.
 
 ## How to read a number
