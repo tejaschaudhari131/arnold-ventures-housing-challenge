@@ -1,4 +1,7 @@
-.PHONY: setup run test data lab-data
+.PHONY: setup run test data lab-data reproduce
+
+reproduce:
+	python3 scripts/reproduce.py
 
 setup:
 	bash scripts/setup.sh

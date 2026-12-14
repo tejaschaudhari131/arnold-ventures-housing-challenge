@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import io
 import os
+import shutil
 import stat
 import subprocess
 import zipfile
@@ -75,12 +76,16 @@ def test_get_data_sh_falls_back_on_any_nonzero_exit(tmp_path):
         "echo 'ValueError: too many values to unpack (expected 2)' >&2\n"
         "exit 1\n",
         encoding="utf-8",
+        newline="\n",
     )
     fake.chmod(fake.stat().st_mode | stat.S_IEXEC)
     env = os.environ.copy()
-    env["STATEFRAME_PYTHON"] = str(fake)
+    env["STATEFRAME_PYTHON"] = fake.as_posix()
+    # Windows can resolve bare "bash" to the WSL launcher instead of Git Bash.
+    bash = shutil.which("bash")
+    assert bash, "Bash is required to test the data refresh script."
     proc = subprocess.run(
-        ["bash", "scripts/get_data.sh"],
+        [bash, "scripts/get_data.sh"],
         cwd=ROOT,
         env=env,
         capture_output=True,

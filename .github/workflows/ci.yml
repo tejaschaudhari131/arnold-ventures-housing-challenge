@@ -38,6 +38,9 @@ jobs:
             echo "switch to the language-specific job below."
           fi
 
+      - name: Check locked Screening and Lab numbers
+        run: .venv/bin/python -m scripts.check_numbers
+
       - name: Test
         run: |
           if [ -f scripts/test.sh ]; then
