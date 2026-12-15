@@ -97,3 +97,15 @@ def test_lab_js_tags_envelope_as_calculated():
     assert "rationale" in LAB_JS
     assert "Package is not a sum" in LAB_JS
     assert "Also modeled, not a Handbook benchmark" in LAB
+
+
+def test_answer_comes_before_guidance_and_briefing_hides_code_paths():
+    assert INDEX.index('id="headline"') < INDEX.index('id="takeaways"') < INDEX.index('id="start-here"')
+    assert INDEX.index('id="start-here"') < INDEX.index('studio-bill-card')
+    assert re.search(r'\[data-depth="briefing"\] \.audit-only\s*\{\s*display:\s*none', CSS)
+    for page in (INDEX, LAB):
+        pill = re.search(r'class="lens-isolation-pill">(.*?)</span>\s*<span', page, re.S).group(1)
+        assert "<code>" not in pill.split('class="audit-only"')[0]
+    assert 'badge("calculated") + "</p>"' not in APP_JS.split("function renderHeadline")[1].split("function ")[0]
+    # Impact Note bill boxes stay small; their label row keeps the 44px target.
+    assert 'input:not(.brief-sheet label > input[type="checkbox"])' in CSS

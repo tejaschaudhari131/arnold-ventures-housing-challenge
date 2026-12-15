@@ -41,7 +41,7 @@
   <header class="top studio-lens-strip">
     <div class="brand">
       <div class="lens-pill-row">
-        <span class="lens-isolation-pill">Step 1 · State screen · 11 states, 5 reforms (<code>src/model/equations.py</code>)</span>
+        <span class="lens-isolation-pill">Step 1 · State screen · 11 states, 5 reforms<span class="audit-only"> (<code>src/model/equations.py</code>)</span></span>
         <span class="lens-isolation-note">For Pennsylvania or New Hampshire, Step 2 checks the same reforms lot by lot.</span>
       </div>
       <h1>Stateframe <span class="h1-sub">· 11-State Legislative Studio</span></h1>
@@ -72,24 +72,6 @@
       <p class="callout warn no-print" id="state-notice" role="alert" hidden></p>
       <section class="status" id="status" aria-live="polite"></section>
 
-      <div class="workspace-bar studio-orient-bar no-print">
-        <div class="workspace-bar-row">
-          <p class="start-here" id="start-here"><strong>Start here:</strong> the box below gives the five-year answer for this state, and "What this means" puts it in plain words. Then switch reforms on or off, or click a county on the map.</p>
-          <p class="legend-bar" id="provenance-legend">
-            <span class="legend-prefix">What the tags mean:</span>
-            <abbr class="tag observed" title="Measured in a public dataset from the official data list and stored for this place.">observed</abbr>
-            <abbr class="tag assumed" title="A published assumption or an imputation. It is not a measurement for this place.">assumed</abbr>
-            <abbr class="tag calculated" title="Arithmetic in src/model/equations.py, using observed inputs and published assumptions.">calculated</abbr>
-          </p>
-        </div>
-        <div class="entry-actions">
-          <button type="button" class="btn-pill" id="open-markup-presets">Committee presets &amp; Bill A/B diff</button>
-          <button type="button" class="btn-pill" id="open-insights">Data sources, affordability &amp; single-stair</button>
-          <button type="button" class="btn-pill" id="open-portability">50-state portability &amp; data ROI</button>
-          <button type="button" class="btn-pill" id="open-audit-math">Step-by-step equations &amp; exports</button>
-        </div>
-      </div>
-
       <!-- Markup Studio Ribbon (Visible in Depth 2: Markup & Depth 3: Audit) -->
       <section class="studio-markup-ribbon no-print" id="studio-markup-ribbon" aria-label="Committee markup presets and bill comparison">
         <div class="markup-ribbon-grid">
@@ -104,6 +86,24 @@
           <div id="results"></div>
           <section class="headline" id="headline" aria-label="Statewide answer"></section>
           <section class="section-card takeaways-card" id="takeaways" aria-label="What this means" aria-live="polite"></section>
+
+          <div class="workspace-bar studio-orient-bar no-print">
+            <div class="workspace-bar-row">
+              <p class="start-here" id="start-here"><strong>Next:</strong> switch reforms on or off below, or click a county on the map. Each figure carries a tag that says where it came from.</p>
+              <p class="legend-bar" id="provenance-legend">
+                <span class="legend-prefix">What the tags mean:</span>
+                <abbr class="tag observed" title="Measured in a public dataset from the official data list and stored for this place.">observed</abbr>
+                <abbr class="tag assumed" title="A published assumption or an imputation. It is not a measurement for this place.">assumed</abbr>
+                <abbr class="tag calculated" title="Arithmetic in src/model/equations.py, using observed inputs and published assumptions.">calculated</abbr>
+              </p>
+            </div>
+            <div class="entry-actions">
+              <button type="button" class="btn-pill" id="open-markup-presets">Committee presets &amp; Bill A/B diff</button>
+              <button type="button" class="btn-pill" id="open-insights">Data sources, affordability &amp; single-stair</button>
+              <button type="button" class="btn-pill" id="open-portability">50-state portability &amp; data ROI</button>
+              <button type="button" class="btn-pill" id="open-audit-math">Step-by-step equations &amp; exports</button>
+            </div>
+          </div>
 
           <section class="section-card studio-bill-card" aria-label="Scenario cards">
             <div class="panel-head studio-bill-head">

@@ -879,9 +879,10 @@
       '<div class="hero-summary">' +
       '<div class="hero-summary-top">' +
       '<span class="step-kicker">Live Statewide 5-Year Verdict</span>' +
-      '<span class="model-badge screening">Screening Lens · Tier ' + escapeHtml(result.tier) + " · " + escapeHtml(result.code || stateCode) + "</span>" +
+      '<span class="model-badge screening">Screening model · ' + escapeHtml(result.code || stateCode) +
+        '<span class="audit-only"> · Tier ' + escapeHtml(result.tier) + "</span></span>" +
       "</div>" +
-      '<p class="headline-answer">' + answer + badge("calculated") + "</p>" +
+      '<p class="headline-answer">' + answer + "</p>" +
       rangeLine +
       '<p class="middle-est">Middle estimate ' + packHtml + " extra homes (" + bound("scenarios.combined.lift_pct", signedPercent(lift)) +
       "), on top of " + baseHtml + " expected." +
