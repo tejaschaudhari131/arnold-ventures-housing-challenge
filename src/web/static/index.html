@@ -41,17 +41,17 @@
   <header class="top studio-lens-strip">
     <div class="brand">
       <div class="lens-pill-row">
-        <span class="lens-isolation-pill">Step 1 Macro Screener · 11-State Structural Lens (<code>src/model/equations.py</code>)</span>
-        <span class="lens-isolation-note">Cross-state county-aggregate screening (5 reforms incl. TOD) · Hand off PA/NH counties to Step 2 Lot-by-Lot Lab</span>
+        <span class="lens-isolation-pill">Step 1 · State screen · 11 states, 5 reforms (<code>src/model/equations.py</code>)</span>
+        <span class="lens-isolation-note">For Pennsylvania or New Hampshire, Step 2 checks the same reforms lot by lot.</span>
       </div>
       <h1>Stateframe <span class="h1-sub">· 11-State Legislative Studio</span></h1>
-      <p class="lede">Screen real and proposed housing bills across eleven states, inspect county choropleths and bottlenecks, then hand off any PA or NH county into the Step 2 Lot-by-Lot Lab.</p>
+      <p class="lede">How many extra homes would five housing reforms add in your state over five years, why, and how sure are we? Every number traces back to a public source or a published assumption.</p>
     </div>
     <div class="top-right-meta">
       <a class="btn-try suite-cta no-print" href="/lab?st=PA&amp;on=mm,fees,adu,parking&amp;try=1">Try Pennsylvania 2027–31</a>
       <div class="team lens-guide-box">
-        <p class="team-names">Step 1 Screener → Step 2 Lot Lab</p>
-        <p class="org">Screen 11 states &amp; TOD here · Deep-dive PA &amp; NH parcels in Step 2</p>
+        <p class="team-names">Three steps</p>
+        <p class="org">1. Pick a state. 2. Switch reforms on or off. 3. Turn on <strong>Inspect numbers</strong> to trace any figure.</p>
       </div>
     </div>
   </header>
@@ -74,9 +74,9 @@
 
       <div class="workspace-bar studio-orient-bar no-print">
         <div class="workspace-bar-row">
-          <p class="start-here" id="start-here"><strong>Start here:</strong> Read the five-year statewide verdict on the left, toggle any bill in the stack, or click any county polygon on the right to inspect its housing gain and primary bottleneck.</p>
+          <p class="start-here" id="start-here"><strong>Start here:</strong> the box below gives the five-year answer for this state, and "What this means" puts it in plain words. Then switch reforms on or off, or click a county on the map.</p>
           <p class="legend-bar" id="provenance-legend">
-            <span class="legend-prefix">Quiet provenance:</span>
+            <span class="legend-prefix">What the tags mean:</span>
             <abbr class="tag observed" title="Measured in a public dataset from the official data list and stored for this place.">observed</abbr>
             <abbr class="tag assumed" title="A published assumption or an imputation. It is not a measurement for this place.">assumed</abbr>
             <abbr class="tag calculated" title="Arithmetic in src/model/equations.py, using observed inputs and published assumptions.">calculated</abbr>
@@ -103,6 +103,7 @@
         <div class="studio-col-left">
           <div id="results"></div>
           <section class="headline" id="headline" aria-label="Statewide answer"></section>
+          <section class="section-card takeaways-card" id="takeaways" aria-label="What this means" aria-live="polite"></section>
 
           <section class="section-card studio-bill-card" aria-label="Scenario cards">
             <div class="panel-head studio-bill-head">

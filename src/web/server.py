@@ -367,6 +367,36 @@ class App:
             selected,
         )
 
+    def takeaways(self, payload: dict[str, Any]) -> dict[str, Any]:
+        """Sourced takeaways for the current view, the Lab reconciliation, and a reproduce recipe."""
+        from src.insight import reconcile, takeaways
+        from src.version import LAB_SAMPLE, build_info
+
+        result = self.simulate(payload)
+        weights = self._reforms(payload.get("reforms"))
+        state = result["state"]
+        recipe: dict[str, Any] = {"state": state}
+        for key in ("reforms", "overrides", "parcel_mode", "resolution"):
+            if payload.get(key) not in (None, {}, []):
+                recipe[key] = payload[key]
+        reconciliation = None
+        if (LAB_SAMPLE / f"results_{state}.json").is_file():
+            default = result if len(recipe) == 1 else self.simulate({"state": state})
+            reconciliation = reconcile(default, self.lab_results(state))
+        info = build_info()
+        return {
+            "state": state,
+            "takeaways": takeaways(result, weights),
+            "reconciliation": reconciliation,
+            "reproduce": {
+                "recipe": recipe,
+                "command": "python -m src.cli view --recipe stateframe-view.json --out output",
+                "commit": info["sha"],
+                "model_version": info["model_version"],
+                "headline": round(float(result["scenarios"]["combined"]["incremental_completions"])),
+            },
+        }
+
     def adu_compare(self, state: str = "PA") -> dict[str, Any]:
         from src.adu_fee_note import comparison
 
@@ -659,6 +689,8 @@ def make_handler(app: App):
                     self._json(200, app.crossval(payload))
                 elif parsed.path == "/api/insights":
                     self._json(200, app.insights(payload))
+                elif parsed.path == "/api/takeaways":
+                    self._json(200, app.takeaways(payload))
                 elif parsed.path == "/api/lab/recompute":
                     self._json(200, app.lab_recompute(payload))
                 elif parsed.path == "/api/lab/mix":
