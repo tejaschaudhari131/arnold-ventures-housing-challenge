@@ -2192,7 +2192,8 @@ tr.selected-row td { background: var(--green-soft); }
 @media screen {
   /* Keep the target floor above compact component and breakpoint overrides.
      Geographic shapes retain their boundaries; the pickers and tables are equivalent controls. */
-  :is(.core-body, .lab-body, .brief-body) :is(a[href], button, input, select, summary),
+  /* A checkbox inside its own label uses the label row (44px tall) as its target. */
+  :is(.core-body, .lab-body, .brief-body) :is(a[href], button, input:not(.brief-sheet label > input[type="checkbox"]), select, summary),
   body.inspect-on :is([data-bind], [data-derived], .num) {
     min-width: var(--control) !important;
     min-height: var(--control) !important;
@@ -2321,3 +2322,6 @@ tr.selected-row td { background: var(--green-soft); }
 }
 details.takeaway-src > summary { min-height: var(--control); display: inline-flex; align-items: center; cursor: pointer; }
 details.takeaway-src > summary:focus-visible { outline: 3px solid var(--navy); outline-offset: 2px; }
+
+/* Briefing view keeps code paths and tier labels for the Audit view. */
+[data-depth="briefing"] .audit-only { display: none; }
