@@ -58,3 +58,12 @@ def test_resolved_tree_is_licensed_and_split_by_scope():
         assert graph[name]["scope"] == "optional", name
         assert graph[name]["licenses"]
     assert set(graph) >= {"pyyaml", "pytest", "ruff", "pluggy", "iniconfig", "packaging"}
+
+
+def test_published_sbom_targets_linux_on_all_build_hosts():
+    from packaging.requirements import Requirement
+
+    from src.sbom import _marker_ok
+
+    assert _marker_ok(Requirement('example; sys_platform == "linux"'))
+    assert not _marker_ok(Requirement('example; sys_platform == "win32"'))
