@@ -154,7 +154,7 @@ The committed extract used that workbook on 2026-10-31. Pass it with `python -m 
 
 ## Dependencies
 
-Runtime: Python 3.11+ and PyYAML 6.0.2 (MIT). Tests: pytest 8.3.5 (MIT). Lint: ruff 0.14.2 (MIT). No copyleft packages. The license test fails the build if one appears.
+Runtime: Python 3.11+ and PyYAML 6.0.3 (MIT). Tests: pytest 9.2.0 (MIT). Lint: ruff 0.17.5 (MIT). The test-only CSV check uses pandas 3.1.1 (BSD-3-Clause). No copyleft packages. The license test fails the build if one appears.
 
 After a dependency update, run `.venv/bin/python scripts/write_sbom.py`
 (`.\.venv\Scripts\python.exe scripts\write_sbom.py` on Windows). The CycloneDX
