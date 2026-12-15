@@ -2705,8 +2705,12 @@
         integer(ctx.median_income) + " " + tag("observed") + fmrLine + "</p>" +
         "<ul>" +
         protoLines +
-        "<li><strong>Official GIS (" + escapeHtml(card.portal_name || stateCode) + "):</strong> " +
+        "<li><strong>GIS catalog counts: reference only, not used by the model.</strong> " +
+        escapeHtml(card.portal_name || stateCode) + ": " +
         escapeHtml(card.headline_finding || "") + " " + tag("observed") + "</li>" +
+        (doc.state === "PA"
+          ? "<li>The Lab uses a separate WPRDC lot-size extract in Allegheny County, not PASDA counts. Pittsburgh’s general parking repeal is excluded from the baseline because its effective date is unverified. The ADU parking exemption is separate.</li>"
+          : "<li>The Lab estimates lot sizes by housing type and neighborhood density, not from GRANIT parcel counts.</li>") +
         "<li><strong>Vacancy &amp; BLS Workforce:</strong> " + mktShare + "% market-available vs. " +
         seasShare + "% seasonal vacant (ACS B25004) · " +
         Number(wfObs.bls_jobs_latest_thousands || 0).toFixed(1) + "k construction jobs " + tag("observed") + "</li>" +

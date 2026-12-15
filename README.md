@@ -24,6 +24,8 @@ Stateframe compares a calibrated baseline with five benchmark reforms, plus a co
 - Run the tier-1 states through the incomplete-data estimator and see the error, or inspect where uncertainty comes from (behavioral & cost band vs. unmapped local zoning vs. Census MOE).
 - Toggle **Inspect numbers** (or `Alt+Click` any figure) to open live provenance and equation lineage on any displayed number, use **Committee amendment presets**, **Pin & Compare (A vs. B)**, or color counties by **Primary bottleneck** (*Zoning-locked*, *Fee-sensitive*, *Rent/cost-constrained*).
 - Open `/deck` (or run `PYTHONPATH=. .venv/bin/python scripts/build_deck.py`) for a 16-slide data-bound executive presentation deck ready for Print-to-PDF, paired with `docs/DEMO_SCRIPT.md`.
+- Read **What this means** under the headline: plain-language takeaways, each citing the result fields it comes from; for PA and NH, a table explaining why the Lot Lab's number differs from the screen's; and **Reproduce this exact view**, which downloads a recipe that `python -m src.cli view --recipe stateframe-view.json` reruns to the same total.
+- Add a state from data alone: see `docs/ADD_A_STATE.md` and `tests/test_add_a_state.py`.
 - Export CSV, JSON, and Markdown. Every numeric field in the CSV and JSON carries an observed, assumed, or calculated tag.
 
 ## How to read a number
@@ -38,7 +40,24 @@ The same three tags appear as badges in the app, on each line of "Show the math,
 
 ## Command contract
 
-From a clean checkout:
+Start with Python 3.11 or 3.12, Node.js (tested with 24), and Bash on `PATH`.
+On Windows use Git Bash, not the WSL launcher. From a clean checkout run
+`make reproduce` on Linux/macOS or `python scripts\reproduce.py` in PowerShell.
+This creates `.venv`, installs the Python dependencies and Playwright Chromium,
+runs Ruff, the default test suite and the judge-path browser tests,
+writes the three Screening reports under `output/`, and regenerates both
+2,000-draw Lab files under `data/cache/lab/`. It checks the published numbers
+and input fingerprints, then compares all regenerated fields except the run date
+to the committed samples. It does not refresh source data or overwrite samples.
+On minimal Linux systems, install Chromium's system libraries first (CI uses
+Ubuntu 24.04 and `python -m playwright install --with-deps chromium`). The
+reproduction command itself does not request administrator permissions.
+
+For just the numbers guard after setup, run `.venv/bin/python -m scripts.check_numbers`
+or `.\.venv\Scripts\python.exe -m scripts.check_numbers` on Windows. To start the
+app on Windows, run `.\.venv\Scripts\python.exe -m src.cli serve`.
+
+Individual Linux/macOS commands:
 
 ```bash
 bash scripts/setup.sh    # creates .venv and installs pinned dependencies
@@ -49,17 +68,31 @@ bash scripts/get_data.sh # optional refresh; works offline (keeps data/sample)
 
 The same three targets exist in the `Makefile` (`make setup`, `make test`, `make run`). CI (`.github/workflows/ci.yml`) runs `scripts/setup.sh` and `scripts/test.sh`. An optional `workflow_dispatch` job (`.github/workflows/lab-results.yml`) recomputes the Lab and checks the committed fingerprints.
 
+Run CI's separate judge-path browser tests after setup (CI uses Ubuntu 24.04; the tests start and stop the local server):
+
+```bash
+.venv/bin/python -m pip install -r tests/browser/requirements.txt
+.venv/bin/python -m playwright install --with-deps chromium
+.venv/bin/python -m pytest tests/browser/judge_path.py
+```
+
 Lab results, from a clean checkout after setup:
 
 ```bash
 PYTHONPATH=. .venv/bin/python -m src.lab.check            # fingerprint check, a few seconds
-PYTHONPATH=. .venv/bin/python -m src.lab.results          # full regeneration, about 7 minutes
+PYTHONPATH=. .venv/bin/python -m src.lab.results          # full regeneration; timing below
 PYTHONPATH=. .venv/bin/python -m src.lab.results --draws 20   # quicker smoke run, not the published envelope
 PYTHONPATH=. .venv/bin/python -m src.lab.run --state PA --county Allegheny
 bash scripts/run.sh                                       # then open http://127.0.0.1:8080/lab
 ```
 
-`python -m src.lab.results` recomputes the 2,000-draw envelope and writes `data/cache/lab/`. On an 8-core machine that is about 7 minutes (Pennsylvania about 6 minutes, New Hampshire about 1 minute). `python -m src.lab.check` compares the committed fingerprints in `data/sample/lab/results_*.json` with a fresh hash of the inputs and exits nonzero on a mismatch. It does not rerun the envelope. `--draws` shortens a regeneration; those files will not match the published fingerprints.
+`python -m src.lab.results` recomputes the 2,000-draw envelope and writes `data/cache/lab/`.
+Lab regeneration alone took **64 minutes 46 seconds** on Windows with Python 3.12.5
+and a six-core Intel Core i5-11400H at 2.70 GHz (PA 53m 40s, NH 11m 04s,
+plus startup). Other tests and a second regeneration were running concurrently.
+This is a measured example, not a runtime guarantee.
+
+`python -m src.lab.check` compares the committed fingerprints in `data/sample/lab/results_*.json` with a fresh hash of the inputs and exits nonzero on a mismatch. It does not rerun the envelope. `--draws` shortens a regeneration; those files will not match the published fingerprints.
 
 Write the comparison files instead of starting the server:
 
@@ -121,7 +154,12 @@ The committed extract used that workbook on 2026-10-31. Pass it with `python -m 
 
 ## Dependencies
 
-Runtime: Python 3.11+ and PyYAML 6.0.2 (MIT). Tests: pytest 8.3.5 (MIT). Lint: ruff 0.14.2 (MIT). No copyleft packages. The license test fails the build if one appears.
+Runtime: Python 3.11+ and PyYAML 6.0.3 (MIT). Tests: pytest 9.2.0 (MIT). Lint: ruff 0.17.5 (MIT). The test-only CSV check uses pandas 3.1.1 (BSD-3-Clause). No copyleft packages. The license test fails the build if one appears.
+
+After a dependency update, run `.venv/bin/python scripts/write_sbom.py`
+(`.\.venv\Scripts\python.exe scripts\write_sbom.py` on Windows). The CycloneDX
+file targets the Linux `requirements.txt` tree, not Windows-only console support
+or the separate pandas CSV compatibility check.
 
 ## Prior work
 

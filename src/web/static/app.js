@@ -57,6 +57,8 @@
   var singleStairOn = false;
   var activeStanceId = "balanced";
   var insightsRequestId = 0;
+  var takeawaysRequestId = 0;
+  var takeawaysDoc = null;
 
   var statusEl = document.getElementById("status");
   var stateList = document.getElementById("state-list");
@@ -89,6 +91,7 @@
   var realBillSelect = document.getElementById("real-bill-select");
   var activeBillBanner = document.getElementById("active-bill-banner");
   var stateNotice = document.getElementById("state-notice");
+  var takeawaysEl = document.getElementById("takeaways");
 
   function readSettings(q, bill) {
     var enabled = (q.get("on") || "").split(",").map(function (id) {
@@ -1988,6 +1991,12 @@
     parameters = [];
     if (!initial) stateNotice.hidden = true;
     stateCode = code;
+    var selected = stateCatalog.find(function (state) { return state.code === code; });
+    document.getElementById("source-use-title").textContent = selected.name + " data sources";
+    document.querySelectorAll("[data-source-state]").forEach(function (section) {
+      section.hidden = !section.dataset.sourceState.split(" ").includes(code);
+    });
+    renderInsights();
     if (activeBill && activeBill.state !== code) {
       activeBill = null;
       singleStairOn = false;
@@ -2102,9 +2111,9 @@
         '<div class="mini-stance-row" role="group" aria-label="Quick priority stance">' + stanceMiniBtns + "</div>" +
       "</article>" +
       '<article class="briefing-tile">' +
-        '<span class="step-kicker">Official State GIS &amp; Workforce</span>' +
+        '<span class="step-kicker">GIS catalog · reference only, not used by the model</span>' +
         "<p class='tile-main'>" + escapeHtml(cardDoc.portal_name || stateCode) + " · <strong>" +
-        escapeHtml(String(cComp.benchmark_completeness || 0)) + "% → " + escapeHtml(String(cComp.extended_completeness || 0)) + "%</strong> " + badge("calculated") + "</p>" +
+        escapeHtml(String(cComp.benchmark_completeness || 0)) + "% screening / " + escapeHtml(String(cComp.extended_completeness || 0)) + "% catalog coverage</strong> " + badge("calculated") + "</p>" +
         "<p class='help'>" + integer(cObs.parcel_records_observed) + " parcels · " + integer(cObs.ntad_transit_stops) + " transit stops " + badge("observed") + "</p>" +
       "</article>";
 
@@ -2210,27 +2219,27 @@
           "<td>" + integer(om.ntad_transit_stops) + " stops " + badge("observed") + "</td>" +
           "<td>" + oneDecimal(om.bls_jobs_latest_thousands) + "k (" + signedPercent(om.bls_jobs_change_pct) + ") " + badge("observed") + "</td>" +
           "<td>" + Math.round(om.vacant_market_available_share * 100) + "% mkt / " + Math.round(om.vacant_seasonal_share * 100) + "% seasonal " + badge("observed") + "</td>" +
-          "<td>" + cp.benchmark_completeness + "% → <strong>" + cp.extended_completeness + "%</strong> " + badge("calculated") + "</td>" +
+          "<td>" + cp.benchmark_completeness + "% / <strong>" + cp.extended_completeness + "%</strong> " + badge("calculated") + "</td>" +
           "</tr>";
       }).join("");
 
       var famRows = (dataSourcesDoc.handbook_families || []).map(function (f) {
         return "<tr><td><strong>" + escapeHtml(f.name) + "</strong></td><td>" +
-          escapeHtml(f.vintage) + "</td><td>" + escapeHtml(f.license) + "</td><td><span class='pill t1'>" +
-          escapeHtml(f.status) + "</span></td></tr>";
+          escapeHtml(f.vintage) + "</td><td>" + escapeHtml(f.license) + "</td></tr>";
       }).join("");
 
       matrixHtml =
         '<details class="hub-matrix-details">' +
           '<summary>View all 11 official state GIS portals (<code>data/DATA_SOURCES.md</code>) &amp; 10 Handbook dataset families</summary>' +
           '<div class="hub-matrix-body">' +
+            "<p>GIS catalog counts: reference only, not used by the model. Coverage compares the screening inputs with the wider catalog, not confidence in the estimate.</p>" +
             '<div class="table-wrap" role="region" tabindex="0" aria-label="All eleven official state GIS portals">' +
-              "<table><thead><tr><th>State</th><th>Official Portal</th><th>Observed GIS Records</th><th>USDOT Stops</th><th>BLS Workforce</th><th>ACS B25004 Vacancy</th><th>Coverage</th></tr></thead><tbody>" +
+              "<table><thead><tr><th>State</th><th>Official Portal</th><th>Observed GIS Records</th><th>USDOT Stops</th><th>BLS Workforce</th><th>ACS B25004 Vacancy</th><th>Screening / catalog coverage</th></tr></thead><tbody>" +
               stateRows + "</tbody></table>" +
             "</div>" +
             "<h4>All 10 Challenge Handbook &amp; Starter Dataset Families</h4>" +
-            '<div class="table-wrap" role="region" tabindex="0" aria-label="Integrated Handbook dataset families">' +
-              "<table><thead><tr><th>Dataset Family</th><th>Vintage Loaded</th><th>License / Terms</th><th>Status</th></tr></thead><tbody>" +
+            '<div class="table-wrap" role="region" tabindex="0" aria-label="Handbook dataset catalog">' +
+              "<table><thead><tr><th>Dataset Family</th><th>Catalog vintage</th><th>License / Terms</th></tr></thead><tbody>" +
               famRows + "</tbody></table>" +
             "</div>" +
           "</div>" +
@@ -2288,11 +2297,12 @@
       "</article>" +
 
       '<article class="insight-card">' +
-        '<p class="step-kicker">3 · Official Hackathon Data Coverage (' + escapeHtml(insightsDoc.state_name) + ')</p>' +
+        '<p class="step-kicker">3 · GIS catalog (' + escapeHtml(insightsDoc.state_name) + ')</p>' +
         '<h3><a href="' + escapeHtml(cardDoc.portal_url) + '" target="_blank" rel="noopener noreferrer">' + escapeHtml(cardDoc.portal_name) + "</a></h3>" +
+        "<p><strong>GIS catalog counts: reference only, not used by the model.</strong> Broader catalog coverage does not increase the precision of the estimate.</p>" +
         "<p>" + escapeHtml(cardDoc.headline_finding) + "</p>" +
         '<div class="hub-kpi-grid">' +
-          '<div class="hub-kpi"><span>Data Completeness</span><strong>' + cComp.benchmark_completeness + "% → " + cComp.extended_completeness + "%</strong> " + badge("calculated") + "<small>Benchmark Tier " + cComp.tier + " vs. Extended Hub</small></div>" +
+          '<div class="hub-kpi"><span>Data coverage</span><strong>' + cComp.benchmark_completeness + "% / " + cComp.extended_completeness + "%</strong> " + badge("calculated") + "<small>Screening Tier " + cComp.tier + " / extended catalog</small></div>" +
           '<div class="hub-kpi"><span>Observed GIS Features</span><strong>' + integer(cObs.parcel_records_observed) + "</strong> " + badge("observed") + "<small>Parcels + " + integer(cObs.zoning_or_landuse_records) + " zoning/land-use records</small></div>" +
           '<div class="hub-kpi"><span>Transit &amp; Footprints</span><strong>' + integer(cObs.ntad_transit_stops) + " stops</strong> " + badge("observed") + "<small>" + (cObs.rail_stations + cObs.brt_stations) + " major rail/BRT · " + integer(cObs.building_footprints) + " footprints</small></div>" +
           '<div class="hub-kpi"><span>ACS B25004 Vacancy Split</span><strong>' + mktPct + "% market</strong> " + badge("observed") + "<small>" + seasPct + "% seasonal · " + othPct + "% other (" + integer(cObs.vacant_total) + " vacant)</small>" +
@@ -2380,6 +2390,82 @@
     render();
     loadHeroBand();
     loadInsights();
+    loadTakeaways();
+  }
+
+  function loadTakeaways() {
+    if (!takeawaysEl) return;
+    var tid = ++takeawaysRequestId;
+    takeawaysEl.innerHTML = '<p class="help">Reading what this result means…</p>';
+    post("/api/takeaways", { state: stateCode, overrides: overrides, reforms: reformsPayload() })
+      .then(function (doc) {
+        if (tid !== takeawaysRequestId) return;
+        takeawaysDoc = doc;
+        renderTakeaways();
+      })
+      .catch(function () {
+        if (tid !== takeawaysRequestId) return;
+        takeawaysEl.innerHTML = '<p class="help">Takeaways are unavailable right now. The numbers above are unaffected.</p>';
+      });
+  }
+
+  function sourceChips(paths) {
+    var codes = paths.map(function (path) { return "<code>" + escapeHtml(path) + "</code>"; }).join(" ");
+    if (paths.length <= 2) return '<span class="takeaway-src">Source: ' + codes + "</span>";
+    return '<details class="takeaway-src"><summary>Sources (' + paths.length + ")</summary>" + codes + "</details>";
+  }
+
+  function reconcileHtml(rec) {
+    var rows = rec.rows.map(function (row) {
+      var lab = row.lab === null || row.lab === undefined ? "Not modeled" : integer(row.lab);
+      var band = row.lab !== null && row.lab !== undefined && row.lab_p10 !== null && row.lab_p90 !== null &&
+        isFinite(Number(row.lab_p10)) && isFinite(Number(row.lab_p90)) && row.id !== "baseline"
+        ? '<span class="takeaway-band">' + integer(row.lab_p10) + "–" + integer(row.lab_p90) + "</span>" : "";
+      return "<tr><th scope=\"row\">" + escapeHtml(row.label) + "</th><td>" + integer(row.screening) +
+        "</td><td>" + lab + band + "</td><td>" + escapeHtml(row.reason) + "</td></tr>";
+    }).join("");
+    return '<details class="takeaway-detail" id="why-two-numbers"><summary>Why does the Lot Lab give a different number for ' +
+      escapeHtml(rec.name) + "?</summary>" +
+      "<p>" + escapeHtml(rec.summary) + "</p>" +
+      '<div class="table-scroll"><table class="takeaway-table"><caption>Extra homes over five years, published defaults. Lab range is the 10th–90th percentile. Lab fingerprint <code>' +
+      escapeHtml(rec.lab_fingerprint || "") + "</code>.</caption>" +
+      '<thead><tr><th scope="col">Item</th><th scope="col">Screen</th><th scope="col">Lot Lab</th><th scope="col">Why they differ</th></tr></thead>' +
+      "<tbody>" + rows + "</tbody></table></div></details>";
+  }
+
+  function reproduceHtml(rep) {
+    var recipe = JSON.stringify(rep.recipe, null, 2);
+    return '<details class="takeaway-detail" id="reproduce-view"><summary>Reproduce this exact view on your computer</summary>' +
+      "<ol class=\"takeaway-steps\">" +
+      "<li>Clone the repository at commit <code>" + escapeHtml(String(rep.commit).slice(0, 12)) + "</code> and run <code>bash scripts/setup.sh</code>.</li>" +
+      '<li><button type="button" class="btn-pill" id="download-recipe">Download this view\'s recipe</button> (saves <code>stateframe-view.json</code>).</li>' +
+      "<li>Run <code>" + escapeHtml(rep.command) + "</code>. It prints the same package total: <strong>" + integer(rep.headline) + "</strong> extra homes.</li>" +
+      "</ol>" +
+      '<pre class="takeaway-recipe" aria-label="Recipe JSON">' + escapeHtml(recipe) + "</pre></details>";
+  }
+
+  function renderTakeaways() {
+    if (!takeawaysEl || !takeawaysDoc || takeawaysDoc.state !== stateCode) return;
+    var items = takeawaysDoc.takeaways.map(function (item) {
+      return "<li>" + escapeHtml(item.text) + " " + sourceChips(item.paths) + "</li>";
+    }).join("");
+    takeawaysEl.innerHTML =
+      '<div class="panel-head"><div><p class="step-kicker">In plain words</p><h2>What this means</h2></div></div>' +
+      '<ul class="takeaway-list">' + items + "</ul>" +
+      (takeawaysDoc.reconciliation ? reconcileHtml(takeawaysDoc.reconciliation) : "") +
+      reproduceHtml(takeawaysDoc.reproduce);
+    var dl = document.getElementById("download-recipe");
+    if (dl) dl.addEventListener("click", function () {
+      var blob = new Blob([JSON.stringify(takeawaysDoc.reproduce.recipe, null, 2) + "\n"], { type: "application/json" });
+      var url = URL.createObjectURL(blob);
+      var link = document.createElement("a");
+      link.href = url;
+      link.download = "stateframe-view.json";
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+      URL.revokeObjectURL(url);
+    });
   }
 
   function fail(error) {

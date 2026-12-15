@@ -1,6 +1,6 @@
 # Copyright 2026 Tejas Chaudhari, Yoon Yik Ng, and Christopher Severns
 # SPDX-License-Identifier: Apache-2.0
-"""Resolved CycloneDX SBOM for the app pin and the dev pins.
+"""Resolved CycloneDX SBOM for the Linux app and test runner.
 
 Direct pins come from requirements.txt. Transitive packages are the ones
 actually installed for those pins, split into runtime and dev scopes.
@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import json
 import re
+from datetime import datetime, timezone
 from importlib.metadata import metadata, requires, version
 from pathlib import Path
 
@@ -53,7 +54,8 @@ def _marker_ok(req: Requirement) -> bool:
     # Extras such as pytest[dev] are not part of the installed test runner.
     if "extra" in str(req.marker):
         return False
-    return bool(req.marker.evaluate())
+    # Generate the same Linux deployment inventory on Windows and macOS.
+    return req.marker.evaluate({"sys_platform": "linux", "platform_system": "Linux", "os_name": "posix"})
 
 
 def _dist_name(name: str) -> str:
@@ -166,7 +168,7 @@ def document(now: str = "2026-11-01T08:00:00Z") -> dict:
             "tools": [
                 {
                     "vendor": "Stateframe",
-                    "name": "resolved from the installed requirements.txt tree",
+                    "name": "Linux requirements.txt tree resolved from installed versions",
                     "version": "1.0.0",
                 }
             ],
@@ -188,7 +190,8 @@ def document(now: str = "2026-11-01T08:00:00Z") -> dict:
 
 
 def main() -> int:
-    OUTPUT.write_text(json.dumps(document(), indent=2) + "\n", encoding="utf-8")
+    now = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+    OUTPUT.write_text(json.dumps(document(now), indent=2) + "\n", encoding="utf-8")
     print(f"wrote {OUTPUT}")
     return 0
 

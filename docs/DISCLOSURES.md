@@ -75,12 +75,13 @@ Direct dependencies are pinned in `requirements.txt`. `tests/test_licenses.py` r
 
 | Dependency | License | Runtime or dev-only | Notes |
 | ---------- | ------- | ------------------- | ----- |
-| PyYAML 6.0.2 | MIT | Runtime | `yaml.safe_load` only |
-| pytest 8.3.5 | MIT | Dev | Test runner |
-| ruff 0.14.2 | MIT | Dev | Linter invoked by `scripts/test.sh` (via `.venv` or `python -m ruff`) |
+| PyYAML 6.0.3 | MIT | Runtime | `yaml.safe_load` only |
+| pytest 9.2.0 | MIT | Dev | Test runner |
+| ruff 0.17.5 | MIT | Dev | Linter invoked by `scripts/test.sh` (via `.venv` or `python -m ruff`) |
 | pluggy (pytest) | MIT | Dev, transitive | Not imported by the app |
 | iniconfig (pytest) | MIT | Dev, transitive | Not imported by the app |
 | packaging (pytest) | Apache-2.0 or BSD | Dev, transitive | Not imported by the app |
+| Pygments (pytest 9) | BSD-2-Clause | Dev, transitive | Not imported by the app |
 
 The web client has no npm dependencies, no chart library, and no remote font. Python's standard library serves HTTP. There is no Flask, FastAPI, or copyleft package. pandas is not imported by the app; `requirements-dev.txt` pins it for the CSV test only, because NumPy's license expression includes CC0.
 

@@ -35,3 +35,11 @@ Recompute always evaluates every Lab scenario: baseline, each reform, and the pa
 A two- or three-reform file does not use the columns `eligible` and `feasible`. It uses `eligible_sum_of_reforms` and `feasible_sum_of_reforms`, because adding those counts double-counts lots that appear in more than one reform. Each data row sets `basis` to `sum of per-reform counts; lots may overlap; not a joint count` and `central_basis` to `simple sum of standalone results, not modelled jointly`. `close_call_top_benchmark` is `not computed for mix`, not `no`. The file starts with that header row. There is no comment line above it. An empty selection leaves the count cells blank and sets `central_basis` to `no reforms selected`.
 
 The Lab page download uses those same columns. A 2- or 3-reform brief says `Close call: not computed for mix` instead of a statistical tie. The on-screen badge uses the same words.
+
+## `POST /api/takeaways`
+
+Takes the same body as `POST /api/simulate` (`state`, `reforms`, `overrides`). Returns:
+
+- `takeaways`: up to four plain-language sentences about the result. Each carries `paths`, the JSON paths in the `/api/simulate` response its numbers come from. No new number is computed; the lead reform uses the existing Shapley split in `decomposition.shapley`.
+- `reconciliation`: for states with a Lot Lab results file (PA, NH), the screen and Lab values side by side at published defaults, with the Lab 10th–90th percentile and a reason for each gap. `null` for other states.
+- `reproduce`: the `recipe` (the request body), the commit, and the command `python -m src.cli view --recipe stateframe-view.json --out output`, which reruns the same view and prints the same package total.
