@@ -202,9 +202,9 @@
       return "<tr><td>" + esc(shortName) + "</td><td>$" + fmtInt(m.breakeven_rent_before) +
         "</td><td><strong>$" + fmtInt(m.breakeven_rent_after) + "</strong></td><td>" + esc(savedTxt) + "</td></tr>";
     }).join("");
-    var context = Number.isFinite(obs.median_household_income) && Number.isFinite(obs.median_gross_rent)
-      ? "Typical pay: <strong>$" + fmtInt(obs.median_household_income) +
-        "/yr</strong> · Typical rent: <strong>$" + fmtInt(obs.median_gross_rent) + "/mo</strong>."
+    var context = Number.isFinite(obs.median_income) && Number.isFinite(obs.median_rent)
+      ? "Typical pay: <strong>$" + fmtInt(obs.median_income) +
+        "/yr</strong> · Typical rent: <strong>$" + fmtInt(obs.median_rent) + "/mo</strong>."
       : "Typical pay and rent are unavailable.";
     rentReliefBody.innerHTML =
       '<p class="note-sub">' + context + "</p>" +
