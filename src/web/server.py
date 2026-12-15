@@ -208,6 +208,9 @@ class App:
             raise AssumptionError("parcel_mode must be observed or imputed")
         if resolution not in {"county", "state"}:
             raise AssumptionError("resolution must be county or state")
+        with_decomposition = payload.get("with_decomposition", True)
+        if not isinstance(with_decomposition, bool):
+            raise AssumptionError("with_decomposition must be a boolean")
         return simulate_state(
             self.fixtures,
             self.assumptions,
@@ -216,7 +219,7 @@ class App:
             parcel_mode=parcel_mode,
             resolution=resolution,
             reform_weights=self._reforms(payload.get("reforms")),
-            with_decomposition=True,
+            with_decomposition=with_decomposition,
         )
 
     def case_study(self, payload: dict[str, Any] | None = None) -> dict[str, Any]:

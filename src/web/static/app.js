@@ -2835,6 +2835,11 @@
       legislationCatalog = (payloads[5] && payloads[5].bills) ? payloads[5].bills : [];
       var states = payloads[0].states.map(function (row) { return row.code; });
       var requested = (entry.get("st") || "PA").trim().toUpperCase();
+      if (requested === "ALL") {
+        // The selector's "All 11 states" option: the nation map with the default state's headline.
+        entry.set("scope", "nation");
+        requested = "PA";
+      }
       activeBill = legislationCatalog.find(function (bill) { return bill.id === entry.get("bill"); }) || null;
       stateCode = activeBill ? activeBill.state : (states.includes(requested) ? requested : "PA");
       if (!states.includes(requested)) {

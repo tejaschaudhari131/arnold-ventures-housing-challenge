@@ -29,7 +29,7 @@
     </div>
     <p class="help">A plain one-page note from the live model. No extra numbers live on this sheet.</p>
 
-    <p class="callout warn no-print" id="state-notice" role="alert" hidden></p>
+    <p class="callout warn" id="state-notice" role="alert" hidden></p>
     <section class="memo-masthead" id="memo-meta" aria-label="Memo header"></section>
 
     <form id="brief-form" class="no-print">
@@ -45,6 +45,7 @@
       </fieldset>
     </form>
 
+    <p id="assumptions-status" role="status"></p>
     <section id="answer" aria-live="polite"></section>
 
     <div class="impact-note-grid">
@@ -64,7 +65,7 @@
     </section>
     <section id="limits" aria-labelledby="limits-title"></section>
     <div class="exports no-print">
-      <button type="button" class="btn pri" id="print-brief">Print one-page note<span class="sr">.</span></button>
+      <button type="button" class="btn pri" id="print-brief" disabled>Print one-page note<span class="sr">.</span></button>
       <button type="button" id="copy-link">Copy link<span class="sr">.</span></button>
       <a class="btn" id="full-model" href="/lab#results">Open full model with these choices<span class="sr">.</span></a>
     </div>

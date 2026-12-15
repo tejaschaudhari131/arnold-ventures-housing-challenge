@@ -186,3 +186,25 @@ def test_studio_county_to_lab_and_impact_note(
     expect(page.get_by_role("heading", name="Housing Impact Note")).to_be_visible()
     expect(page.locator("#brief-state")).to_have_value(state)
     check_lab_package(page.locator("#answer"), central, low, high)
+
+
+def test_all_states_link_and_plain_takeaways(page: Page):
+    page.goto("/?st=ALL")
+    expect(page.locator("#studio-state-select")).to_have_value("ALL")
+    expect(page.locator("#state-notice")).to_be_hidden()
+    takeaways = page.locator("#takeaways")
+    expect(takeaways).to_contain_text("ADUs drive most of the package in Pennsylvania")
+    takeaways.locator("#why-two-numbers summary").click()
+    expect(takeaways.locator(".takeaway-table")).to_contain_text("13,285")
+    expect(takeaways.locator(".takeaway-table")).to_contain_text("46,219")
+    page.goto("/?st=ZZ")
+    expect(page.locator("#state-notice")).to_contain_text("Unknown state ZZ")
+
+
+def test_impact_note_shows_pay_and_rent_and_flags_bad_links(page: Page):
+    page.goto("/brief?st=PA&model=county&on=adu,mm")
+    expect(page.locator("#rent-relief-body")).to_contain_text("Typical pay: $76,081/yr")
+    expect(page.locator("#rent-relief-body")).to_contain_text("Typical rent: $1,162/mo")
+    expect(page.locator("#print-brief")).to_be_enabled()
+    page.goto("/brief?st=PA&on=adu,bogus")
+    expect(page.locator("#state-notice")).to_contain_text("Skipped unknown bills: bogus")

@@ -1254,6 +1254,11 @@ button.tip.tag.calculated {
   display: inline-flex;
   align-items: center;
 }
+.brief-sheet .exports .btn:disabled {
+  background: var(--line-soft);
+  border-color: var(--line-soft);
+  cursor: not-allowed;
+}
 .brief-print { display: none; }
 
 /* --- Sticky Mobile Total & Responsive Breakpoints --- */

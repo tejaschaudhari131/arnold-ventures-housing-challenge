@@ -20,12 +20,13 @@
   var stateCode = "PA";
   var model = "county";
   var selected = new Set(["adu", "missing_middle", "parking", "fees"]);
-  var catalog = null;
-  var doc = null;
+  var catalog;
   var requestId = 0;
 
   var stateSelect = document.getElementById("brief-state");
   var stateNotice = document.getElementById("state-notice");
+  var assumptionsStatus = document.getElementById("assumptions-status");
+  var printButton = document.getElementById("print-brief");
   var memoMeta = document.getElementById("memo-meta");
   var answer = document.getElementById("answer");
   var topCountiesBody = document.getElementById("top-counties-body");
@@ -67,27 +68,34 @@
 
   function readUrl() {
     var q = new URLSearchParams(location.search);
-    var st = (q.get("st") || "PA").trim().toUpperCase();
+    var notices = [];
+    var st = q.has("st") ? q.get("st").trim().toUpperCase() : "PA";
     var states = Object.keys(COUNTY).concat(Object.keys(SCREENING));
     if (states.includes(st)) stateCode = st;
     else {
-      stateNotice.textContent = "Unknown state " + st + ", showing PA. Valid states: " + states.join(", ") + ".";
-      stateNotice.hidden = false;
+      notices.push("Unknown state " + (st || "(blank)") + ", showing PA. Valid states: " + states.join(", ") + ".");
     }
     model = q.get("model") === "screening" || SCREENING[stateCode] ? "screening" : "county";
-    if (q.get("model") === "county" && COUNTY[stateCode]) model = "county";
+    if (q.has("model") && q.get("model") !== model) {
+      notices.push("That model is not available for " + stateCode + ". Showing the " + model + " model.");
+    }
     if (q.has("on")) {
       selected = new Set();
       var raw = q.get("on");
-      if (raw && raw !== "none") {
+      if (raw !== "none") {
+        var unknown = [];
         raw.split(",").forEach(function (part) {
-          var id = ALIAS[part] || part;
+          var id = Object.hasOwn(ALIAS, part) ? ALIAS[part] : part;
           if (Object.hasOwn(SHORT, id)) selected.add(id);
+          else unknown.push(part || "(blank)");
         });
+        if (unknown.length) notices.push("Skipped unknown bills: " + unknown.join(", ") + ". Check the bills below.");
       }
     } else {
       selected = new Set(["adu", "missing_middle", "parking", "fees"]);
     }
+    stateNotice.textContent = notices.join(" ");
+    stateNotice.hidden = !notices.length;
     stateSelect.value = stateCode;
     document.querySelectorAll('#brief-form input[name="on"]').forEach(function (box) {
       box.checked = selected.has(box.value);
@@ -155,9 +163,11 @@
       topCountiesBody.innerHTML = '<p class="note-empty">Pick a bill above to see top counties.</p>';
       return;
     }
-    if (!rows || !rows.length) {
-      topCountiesBody.innerHTML = '<p class="note-empty">County totals are loading.</p>';
-      return;
+    if (!rows.length || rows.some(function (r) {
+      return !r.name || !Number.isFinite(r.base) || !Number.isFinite(r.added);
+    })) {
+      topCountiesBody.innerHTML = '<p class="note-empty">County totals are unavailable.</p>';
+      return false;
     }
     var sorted = rows.slice().sort(function (a, b) { return b.added - a.added; }).slice(0, 5);
     var body = sorted.map(function (r) {
@@ -169,17 +179,21 @@
       "<thead><tr><th>County</th><th>5-yr base</th><th>Added</th></tr></thead>" +
       "<tbody>" + body + "</tbody></table>" +
       '<p class="note-foot">Top five counties by extra homes over five years.</p>';
+    return true;
   }
 
   function renderRentRelief(ins) {
     if (!rentReliefBody) return;
-    if (!ins || !ins.affordability_screen) {
-      rentReliefBody.innerHTML = '<p class="note-empty">Rent figures are not loaded right now.</p>';
-      return;
+    var aff = ins?.affordability_screen;
+    var protos = Array.isArray(aff?.prototypes) ? aff.prototypes.slice(0, 2) : [];
+    if (!protos.length || protos.some(function (p) {
+      return !p?.label || !Number.isFinite(p.metrics?.breakeven_rent_before) ||
+        !Number.isFinite(p.metrics?.breakeven_rent_after);
+    })) {
+      rentReliefBody.textContent = ins === undefined ? "Loading rent figures..." : "Rent figures are unavailable.";
+      return false;
     }
-    var aff = ins.affordability_screen;
     var obs = aff.observed_context || {};
-    var protos = (aff.prototypes || []).slice(0, 2);
     var rowsHtml = protos.map(function (p) {
       var m = p.metrics || {};
       var saved = Math.round((Number(m.breakeven_rent_before) || 0) - (Number(m.breakeven_rent_after) || 0));
@@ -188,13 +202,17 @@
       return "<tr><td>" + esc(shortName) + "</td><td>$" + fmtInt(m.breakeven_rent_before) +
         "</td><td><strong>$" + fmtInt(m.breakeven_rent_after) + "</strong></td><td>" + esc(savedTxt) + "</td></tr>";
     }).join("");
+    var context = Number.isFinite(obs.median_income) && Number.isFinite(obs.median_rent)
+      ? "Typical pay: <strong>$" + fmtInt(obs.median_income) +
+        "/yr</strong> · Typical rent: <strong>$" + fmtInt(obs.median_rent) + "/mo</strong>."
+      : "Typical pay and rent are unavailable.";
     rentReliefBody.innerHTML =
-      '<p class="note-sub">Typical pay: <strong>$' + fmtInt(obs.median_household_income) +
-      "/yr</strong> · Typical rent: <strong>$" + fmtInt(obs.median_gross_rent) + "/mo</strong>.</p>" +
+      '<p class="note-sub">' + context + "</p>" +
       '<table class="note-table">' +
       "<thead><tr><th>New home</th><th>Old cost</th><th>With bill</th><th>Change</th></tr></thead>" +
       "<tbody>" + rowsHtml + "</tbody></table>" +
       '<p class="note-foot">Monthly rent needed to cover build costs, not a price quote.</p>';
+    return true;
   }
 
   function screeningReforms() {
@@ -207,62 +225,28 @@
     };
   }
 
-  function countyRowsFromLab(mixDoc) {
+  function countyRows(doc) {
     var id = sid();
-    var mixMap = {};
-    if (mixDoc && mixDoc.counties) {
-      mixDoc.counties.forEach(function (mc) { mixMap[mc.fips] = mc; });
-    }
-    return ((doc && doc.counties) || []).map(function (c) {
-      var res = c.results || {};
-      var base = res.baseline ? Number(res.baseline.central) || 0 : 0;
-      var added = 0;
-      if (id && res[id]) {
-        added = Number(res[id].central) || 0;
-      } else if (mixMap[c.fips]) {
-        added = Number(mixMap[c.fips].central) || 0;
-      } else {
-        selected.forEach(function (k) {
-          if (res[k]) added += Number(res[k].central) || 0;
-        });
+    if (!Array.isArray(doc.counties)) return [];
+    return doc.counties.map(function (c) {
+      if (model === "screening") {
+        return { name: c?.name, base: c?.baseline_completions, added: c?.combined };
       }
-      return { name: c.name, base: base, added: added };
-    });
-  }
-
-  function countyRowsFromScreening(payload) {
-    return ((payload && payload.counties) || []).map(function (c) {
+      // Joint mixes include their own baselines. Adding the separate bills would double-count lots.
       return {
-        name: c.name,
-        base: Number(c.baseline_completions) || 0,
-        added: Number(c.combined) || 0
+        name: c?.name,
+        base: id ? c?.results?.baseline?.central : c?.baseline,
+        added: id ? c?.results?.[id]?.central : c?.central
       };
     });
   }
 
-  function renderCounty(mixDoc, insDoc) {
-    renderMemoMeta();
-    renderRentRelief(insDoc);
+  function renderCounty(doc) {
     var id = sid();
     var sw = doc.statewide.results;
-    var row = id && id !== "selection" ? sw[id] : null;
     var name = COUNTY[stateCode];
-    if (!selected.size) {
-      answer.innerHTML = Frame.briefAnswer({ sid: "" });
-      renderTopCounties([]);
-      higher.innerHTML = "";
-      limits.innerHTML = Frame.limitsHtml({ sid: "", ratios: catalog.completion_ratios });
-      return;
-    }
-    renderTopCounties(countyRowsFromLab(mixDoc));
-    if (selected.size > 1 && selected.size < 4) {
-      if (!mixDoc || !mixDoc.statewide) {
-        answer.innerHTML = "<p>Pick one change, or all four, to see a number.</p>";
-        higher.innerHTML = "";
-        limits.innerHTML = "";
-        return;
-      }
-      var msw = mixDoc.statewide;
+    if (!id) {
+      var msw = doc.statewide;
       answer.innerHTML = Frame.briefAnswer({
         sid: "mix",
         status: "unavailable",
@@ -273,7 +257,7 @@
         high: null,
         middle: msw.central,
         baseline: msw.baseline,
-        draws: doc.draws,
+        draws: catalog?.draws,
         paths: {
           middle: "mix.statewide.central",
           baseline: "statewide.results.baseline.central",
@@ -282,18 +266,19 @@
         }
       });
       higher.innerHTML = "<li>Pick one change, or all four, to rank what moves the result most.</li>";
-      limits.innerHTML = Frame.limitsHtml({ sid: "package", ratios: catalog.completion_ratios });
-      return;
+      limits.innerHTML = Frame.limitsHtml({ sid: "package", ratios: catalog?.completion_ratios });
+      return true;
     }
+    var row = sw[id];
     var opts = {
       sid: id,
-      status: row && row.interval_status,
+      status: row.interval_status,
       stateName: name,
       endYear: endYear(),
-      label: id || "",
-      low: row && row.p10,
-      high: row && row.p90,
-      middle: row && row.central,
+      label: id,
+      low: row.p10,
+      high: row.p90,
+      middle: row.central,
       baseline: sw.baseline.central,
       draws: doc.draws,
       paths: {
@@ -306,9 +291,14 @@
       }
     };
     answer.innerHTML = Frame.briefAnswer(opts);
-    var drivers = id ? Frame.rankDrivers(doc.statewide.one_at_a_time, id, catalog.parameters || []) : [];
-    higher.innerHTML = Frame.driverSentences(drivers, id);
-    limits.innerHTML = id ? Frame.limitsHtml({
+    var drivers = Frame.rankDrivers(doc.statewide.one_at_a_time, id, catalog?.parameters || []);
+    higher.innerHTML = drivers.length ? Frame.driverSentences(drivers, id) : catalog === undefined
+      ? "<li>Loading the settings...</li>" : "<li>The ranking is unavailable.</li>";
+    if (!catalog || !Number.isFinite(row.p10) || !Number.isFinite(row.p90)) {
+      limits.innerHTML = "";
+      return false;
+    }
+    limits.innerHTML = Frame.limitsHtml({
       sid: id,
       drivers: drivers,
       driverSid: id,
@@ -320,7 +310,8 @@
       highPath: opts.paths.high,
       parkingText: parkingText(),
       parkingPath: "by_name.parking_market_urban.central"
-    }) : Frame.limitsHtml({ sid: "", ratios: catalog.completion_ratios });
+    });
+    return drivers.length > 0;
   }
 
   function parkingText() {
@@ -332,109 +323,152 @@
     return String(Math.round(Number(spec.central) * 100) / 100);
   }
 
-  function renderScreening(payload, sens, insDoc) {
-    renderMemoMeta();
-    renderRentRelief(insDoc);
-    if (!selected.size) {
-      answer.innerHTML = Frame.briefAnswer({ sid: "" });
-      renderTopCounties([]);
-      higher.innerHTML = "";
-      limits.innerHTML = "";
-      return;
-    }
-    renderTopCounties(countyRowsFromScreening(payload));
+  function renderScreening(payload, sens) {
     var name = SCREENING[stateCode] || COUNTY[stateCode] || stateCode;
-    var middle = payload.scenarios && payload.scenarios.combined
-      ? payload.scenarios.combined.incremental_completions : null;
-    var mc = sens && sens.monte_carlo ? sens.monte_carlo : null;
+    var mc = sens?.monte_carlo;
+    var hasRange = Number.isFinite(mc?.p10) && Number.isFinite(mc?.p90);
     answer.innerHTML = Frame.briefAnswer({
       screening: true,
-      screeningMiddle: middle,
-      low: mc ? mc.p10 : null,
-      high: mc ? mc.p90 : null,
+      screeningMiddle: payload.scenarios.combined.incremental_completions,
+      rangePending: sens === undefined,
+      low: hasRange ? mc.p10 : null,
+      high: hasRange ? mc.p90 : null,
       stateName: name,
       endYear: endYear()
     });
-    var topRows = (sens && sens.tornado && sens.tornado.parameters ? sens.tornado.parameters : []).slice(0, 3);
-    if (topRows.length && window.StateframeFmt) {
+    var params = sens?.tornado?.parameters;
+    var topRows = Array.isArray(params) ? params.slice(0, 3) : [];
+    var hasDrivers = topRows.length && topRows.every(function (row) {
+      return (row?.label || row?.name) && Number.isFinite(row.low) && Number.isFinite(row.high);
+    });
+    if (hasDrivers) {
       higher.innerHTML = topRows.map(function (row) {
-        var reach = Math.max(Number(row.low) || 0, Number(row.high) || 0);
+        var reach = Math.max(row.low, row.high);
         return "<li>Changing " + esc(String(row.label || row.name).toLowerCase()) +
           " within its tested range could push the total to about " +
           window.StateframeFmt.signedHomes(reach) + ".</li>";
       }).join("");
     } else {
-      higher.innerHTML = "<li>Open the full model to test each setting on its own.</li>";
+      higher.innerHTML = sens === undefined ? "<li>Testing the settings...</li>" : "<li>Setting effects are unavailable.</li>";
     }
     limits.innerHTML = "<section class=\"limits\"><h3>What this can't tell you</h3><ul>" +
       "<li>These are estimates under stated assumptions, not predictions.</li>" +
       "<li>They say nothing about prices, rents, or who gets the homes.</li></ul>" +
       "<p>" + esc(Frame.FUNNEL_UNAVAILABLE) + "</p></section>";
+    return hasRange && hasDrivers;
+  }
+
+  // Undefined means still loading. Null means this section must show its unavailable state.
+  async function request(path, body) {
+    var options = body ? {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(body)
+    } : {};
+    try {
+      var res = await fetch(path, options);
+      if (!res.ok) return null;
+      var data = await res.json();
+      return data && !data.error ? data : null;
+    } catch (error) {
+      if (error.name !== "TypeError" && error.name !== "SyntaxError" && error.name !== "AbortError") throw error;
+      return null;
+    }
+  }
+
+  function hasEstimate(doc) {
+    if (doc?.state !== stateCode) return false;
+    if (model === "screening") return Number.isFinite(doc.scenarios?.combined?.incremental_completions);
+    var id = sid();
+    var sw = doc.statewide;
+    return id
+      ? Number.isFinite(sw?.results?.[id]?.central) && Number.isFinite(sw?.results?.baseline?.central)
+      : Number.isFinite(sw?.central) && Number.isFinite(sw?.baseline);
   }
 
   function load() {
     var id = ++requestId;
-    writeUrl();
-    renderMemoMeta();
     var reforms = screeningReforms();
-    var assumptions = catalog ? Promise.resolve(catalog) : fetch("/api/lab/assumptions").then(function (res) { return res.json(); });
-    var insightsReq = fetch("/api/insights", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ state: stateCode, reforms: reforms })
-    }).then(function (res) { return res.ok ? res.json() : null; }).catch(function () { return null; });
+    var screening = model === "screening";
+    var mix = !screening && selected.size > 0 && !sid();
+    var result, sens, insights;
+    if (!catalog) catalog = undefined;
+    writeUrl();
 
-    if (model !== "county" && !selected.size) {
-      setStatus("Updating results");
-      answer.setAttribute("aria-busy", "true");
-      Promise.all([assumptions, insightsReq]).then(function (parts) {
-        if (id !== requestId) return;
-        catalog = parts[0];
-        renderScreening({}, null, parts[1]);
-        answer.setAttribute("aria-busy", "false");
+    function render() {
+      renderMemoMeta();
+      assumptionsStatus.textContent = catalog ? "" : catalog === undefined
+        ? "Loading model assumptions..." : "Could not load model assumptions. Reload the page to try again.";
+      assumptionsStatus.hidden = !!catalog;
+      var rentReady = renderRentRelief(insights);
+      var pending = selected.size > 0 && result === undefined;
+      answer.setAttribute("aria-busy", String(pending));
+      printButton.disabled = true;
+      document.getElementById("higher").hidden = !result;
+      higher.innerHTML = "";
+      limits.innerHTML = "";
+      if (!selected.size) {
+        answer.innerHTML = Frame.briefAnswer({ sid: "" });
+        renderTopCounties([]);
+        if (!screening && catalog) limits.innerHTML = Frame.limitsHtml({ sid: "", ratios: catalog.completion_ratios });
         setStatus("");
-      }).catch(function () {
-        if (id !== requestId) return;
-        answer.setAttribute("aria-busy", "false");
-        setStatus("");
-      });
-      return;
+        return;
+      }
+      if (pending) {
+        answer.innerHTML = "<p>Loading the estimate...</p>";
+        topCountiesBody.innerHTML = '<p class="note-empty">Loading county totals...</p>';
+        setStatus("Updating results");
+        return;
+      }
+      if (!result) {
+        var what = mix ? "the estimate for this mix of bills" : "the housing estimate";
+        answer.innerHTML = '<p class="callout warn" role="alert">Could not load ' + what + ". Reload the page to try again.</p>";
+        topCountiesBody.innerHTML = '<p class="note-empty">County totals are unavailable.</p>';
+        setStatus("This note is incomplete and cannot be printed.");
+        return;
+      }
+      var countiesReady = renderTopCounties(countyRows(result));
+      var detailsReady = screening ? renderScreening(result, sens) : renderCounty(result);
+      printButton.disabled = !(catalog && rentReady && countiesReady && detailsReady);
+      var loading = catalog === undefined || insights === undefined || (screening && sens === undefined);
+      setStatus(loading ? "Wait for the rest of the note before printing." :
+        printButton.disabled ? "This note is incomplete. Reload the page to try again." : "");
     }
-    setStatus("Updating results");
-    answer.setAttribute("aria-busy", "true");
-    var pending = model === "county"
-      ? fetch("/api/lab/results?state=" + stateCode).then(function (res) { return res.json(); })
-      : fetch("/api/simulate", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ state: stateCode, reforms: reforms })
-      }).then(function (res) { return res.json(); });
-    var extra = model === "county"
-      ? (selected.size > 1 && selected.size < 4
-        ? fetch("/api/lab/mix", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ state: stateCode, reforms: Array.from(selected) })
-        }).then(function (res) { return res.ok ? res.json() : null; }).catch(function () { return null; })
-        : Promise.resolve(null))
-      : fetch("/api/sensitivity", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ state: stateCode, scenario: "combined", draws: 80, reforms: reforms })
-      }).then(function (res) { return res.ok ? res.json() : null; }).catch(function () { return null; });
-    Promise.all([pending, assumptions, extra, insightsReq]).then(function (parts) {
+
+    function loadEstimate() {
+      var primary = screening ? request("/api/simulate", { state: stateCode, reforms: reforms, with_decomposition: false })
+        : mix ? request("/api/lab/mix", { state: stateCode, reforms: Array.from(selected) })
+        : request("/api/lab/results?state=" + stateCode);
+      primary.then(function (data) {
+        if (id !== requestId) return;
+        result = hasEstimate(data) ? data : null;
+        render();
+        if (!screening || !result) return;
+        request("/api/sensitivity", {
+          state: stateCode, scenario: "combined", draws: 80, reforms: reforms
+        }).then(function (data) {
+          if (id !== requestId) return;
+          sens = data;
+          render();
+        });
+      });
+    }
+
+    render();
+    if (selected.size) loadEstimate();
+    if (!catalog) {
+      request("/api/lab/assumptions").then(function (data) {
+        if (id !== requestId) return;
+        catalog = /^\d{4}-/.test(data?.window_start) && Number.isFinite(data.horizon_years) &&
+          Array.isArray(data.parameters) && data.parameters.length && data.parameters.every(function (p) { return p?.name; })
+          ? data : null;
+        render();
+      });
+    }
+    request("/api/insights", { state: stateCode, reforms: reforms }).then(function (data) {
       if (id !== requestId) return;
-      doc = parts[0];
-      catalog = parts[1];
-      if (model === "county") renderCounty(parts[2], parts[3]);
-      else renderScreening(doc, parts[2], parts[3]);
-      answer.setAttribute("aria-busy", "false");
-      setStatus("");
-    }).catch(function () {
-      if (id !== requestId) return;
-      answer.setAttribute("aria-busy", "false");
-      answer.innerHTML = '<p role="alert">Could not compute this scenario. Your settings are saved in the link.</p>';
-      setStatus("");
+      insights = data?.state === stateCode ? data : null;
+      render();
     });
   }
 
@@ -448,16 +482,19 @@
   });
   document.querySelectorAll('#brief-form input[name="on"]').forEach(function (box) {
     box.addEventListener("change", function () {
+      stateNotice.hidden = true;
       if (box.checked) selected.add(box.value);
       else selected.delete(box.value);
       load();
     });
   });
-  document.getElementById("print-brief").addEventListener("click", function () { window.print(); });
+  printButton.addEventListener("click", function () { window.print(); });
   document.getElementById("copy-link").addEventListener("click", function () {
     var url = location.href;
     if (navigator.clipboard && navigator.clipboard.writeText) {
-      navigator.clipboard.writeText(url).then(function () { setStatus("Link copied"); });
+      navigator.clipboard.writeText(url).then(function () { setStatus("Link copied"); }, function () {
+        setStatus("Select and copy the page link.");
+      });
     } else {
       setStatus("Select and copy the page link.");
     }
