@@ -88,8 +88,10 @@ function loadPage(script, search, fetch = () => Promise.reject(new Error("offlin
   sandbox.globalThis = sandbox;
   sandbox.window.matchMedia = () => ({ matches: true });
   createContext(sandbox);
-  const source = readFileSync(new URL(`../../src/web/static/${script}.js`, import.meta.url), "utf8");
-  runInContext(source, sandbox);
+  for (const name of script === "brief" ? ["fmt", "frame", script] : [script]) {
+    const source = readFileSync(new URL(`../../src/web/static/${name}.js`, import.meta.url), "utf8");
+    runInContext(source, sandbox);
+  }
   return sandbox;
 }
 
@@ -155,6 +157,102 @@ const note = loadPage("brief", "?st=ZZ&on=none#answer", () => new Promise(() => 
 assert.match(note.document.getElementById("state-notice").textContent, /ZZ.*Valid states:/);
 assert.equal(note.location.search, "?st=PA&model=county&on=none");
 assert.equal(note.location.hash, "#answer");
+
+const unavailable = { ok: false, status: 503, json: async () => ({ error: "Temporarily unavailable" }) };
+const catalog = { window_start: "2027-01-01", horizon_years: 5, parameters: [{ name: "cost" }] };
+const estimated = (state, value) => ({
+  state, scenarios: { combined: { incremental_completions: value } },
+  counties: [{ name: `${state} County`, baseline_completions: 50, combined: value }],
+});
+const insights = state => ({ state, affordability_screen: {
+  prototypes: [{ label: "ADU", metrics: { breakeven_rent_before: 500, breakeven_rent_after: 450 } }],
+} });
+const band = { monte_carlo: { p10: 6, p90: 12 }, tornado: { parameters: [{ label: "Cost", low: 6, high: 12 }] } };
+function brief(search, respond) {
+  const page = loadPage("brief", search, async (url, options) => {
+    const body = options.body && JSON.parse(options.body);
+    const response = respond(url, body);
+    if (response) return response;
+    if (url === "/api/lab/assumptions") return json(catalog);
+    if (url === "/api/insights") return json(insights(body.state));
+    throw new Error("Unexpected request: " + url);
+  });
+  return id => page.document.getElementById(id);
+}
+
+for (const [query, path, message] of [
+  ["?st=CT&on=adu", "/api/simulate", /housing estimate/],
+  ["?st=NH&on=adu,mm", "/api/lab/mix", /mix of bills/],
+  ["?st=PA&on=fees", "/api/lab/results?state=PA", /housing estimate/],
+]) {
+  const el = brief(query, url => url === path && unavailable);
+  await settle();
+  assert.match(el("answer").innerHTML, /role="alert"/);
+  assert.match(el("answer").innerHTML, message);
+  assert.doesNotMatch(el("answer").innerHTML, /Pick/);
+  assert.match(el("top-counties-body").innerHTML, /unavailable/);
+  assert.equal(el("print-brief").disabled, true);
+}
+const noBills = brief("?st=VA&on=none", url => url === "/api/lab/assumptions" && unavailable);
+await settle();
+assert.match(noBills("answer").innerHTML, /Pick at least one/);
+assert.match(noBills("assumptions-status").textContent, /Could not load/);
+const badLink = brief("?st=VA&model=county&on=adu,bad", url =>
+  url === "/api/simulate" && json(estimated("VA", null)));
+await settle();
+assert.match(badLink("state-notice").textContent, /model.*unknown bills: bad/);
+assert.match(badLink("answer").innerHTML, /Could not load/);
+
+let finishRange;
+const briefRequests = [];
+const pendingNote = brief("?st=VA&on=adu", (url, body) => {
+  if (body) briefRequests.push({ url, body });
+  if (url === "/api/simulate") return json(estimated(body.state, body.state === "VA" ? 9 : 0));
+  if (url === "/api/sensitivity") {
+    if (body.state === "VA") return new Promise(resolve => { finishRange = resolve; });
+    return unavailable;
+  }
+});
+await settle();
+assert.equal(briefRequests.find(r => r.url === "/api/simulate").body.with_decomposition, false);
+assert.equal(briefRequests.find(r => r.url === "/api/sensitivity").body.draws, 80);
+assert.match(pendingNote("answer").innerHTML, /Calculating the likely range.*\+9.*Virginia/);
+assert.match(pendingNote("top-counties-body").innerHTML, /VA County/);
+assert.equal(pendingNote("print-brief").disabled, true);
+const switchState = pendingNote("brief-state");
+switchState.value = "CT";
+switchState.change();
+assert.doesNotMatch(pendingNote("top-counties-body").innerHTML, /VA County/);
+assert.doesNotMatch(pendingNote("answer").innerHTML, /Virginia/);
+await settle();
+finishRange(json(band));
+await settle();
+assert.match(pendingNote("answer").innerHTML, /Likely range unavailable.*>0<.*Connecticut/);
+assert.match(pendingNote("higher-list").innerHTML, /unavailable/);
+assert.equal(pendingNote("print-brief").disabled, true);
+
+let finishRent;
+const completeNote = brief("?st=CT&on=adu", url => {
+  if (url === "/api/insights") return new Promise(resolve => { finishRent = resolve; });
+  if (url === "/api/simulate") return json(estimated("CT", 9));
+  if (url === "/api/sensitivity") return json(band);
+});
+await settle();
+assert.match(completeNote("answer").innerHTML, /band.low.*>6<.*band.high.*>12</);
+assert.match(completeNote("rent-relief-body").textContent, /Loading/);
+assert.equal(completeNote("print-brief").disabled, true);
+finishRent(json(insights("CT")));
+await settle();
+assert.equal(completeNote("print-brief").disabled, false);
+const missingRows = brief("?st=NH&on=adu,mm", url => {
+  if (url === "/api/lab/mix") return json({ state: "NH", statewide: { central: 16, baseline: 80 }, counties: [] });
+  if (url === "/api/insights") return json({ state: "NH", affordability_screen: { prototypes: [{}] } });
+});
+await settle();
+assert.match(missingRows("answer").innerHTML, /mix.statewide.central.*\+16/);
+assert.match(missingRows("top-counties-body").innerHTML, /unavailable/);
+assert.match(missingRows("rent-relief-body").textContent, /unavailable/);
+assert.equal(missingRows("print-brief").disabled, true);
 
 const unknown = loadLab("?st=PA&on=not_a_reform&county=42001");
 const unknownWhy = unknown.whyRequest();

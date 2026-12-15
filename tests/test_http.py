@@ -134,6 +134,13 @@ def test_pages_name_the_team_and_simulate_pennsylvania():
         assert result["state"] == "PA"
         assert result["scenarios"]["baseline"]["completions_5yr"] > 0
         assert result["provenance"]["baseline_completions_5yr"] == "calculated"
+        code, brief = _post(base, "/api/simulate", {"state": "PA", "with_decomposition": False})
+        assert code == 200
+        assert result.pop("decomposition")
+        assert brief == result
+        with pytest.raises(HTTPError) as exc_info:
+            _post(base, "/api/simulate", {"state": "PA", "with_decomposition": "false"})
+        assert exc_info.value.code == 400
         map_status, map_body, _ = _get(base, "/api/map")
         assert map_status == 200
         points = json.loads(map_body.decode("utf-8"))["points"]

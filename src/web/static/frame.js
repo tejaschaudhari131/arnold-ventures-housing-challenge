@@ -541,7 +541,7 @@
       var hasBand = knownNumber(opts.low) && knownNumber(opts.high);
       var hero = hasBand
         ? "Likely " + rangeSpans("band.low", "band.high", opts.low, opts.high) + " extra homes"
-        : "Likely range unavailable";
+        : (opts.rangePending ? "Calculating the likely range..." : "Likely range unavailable");
       var when = opts.endYear ? (" by " + esc(opts.endYear)) : " over five years";
       return '<p class="model-badge screening">Rough estimate (screening model)</p>' +
         '<p class="range-hero">' + hero + "</p>" +
