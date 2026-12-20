@@ -754,7 +754,8 @@ def inputs_fingerprint() -> str:
                 paths.append(path)
     paths += [ROOT / name for name in _FINGERPRINT_FILES]
     digest = hashlib.sha256()
-    for path in sorted(set(paths)):
+    # Sort by the POSIX string: WindowsPath ordering is case-insensitive, PosixPath is not.
+    for path in sorted(set(paths), key=lambda item: item.relative_to(ROOT).as_posix()):
         if path == PUBLISHED_AUDIT:
             continue
         digest.update(path.relative_to(ROOT).as_posix().encode())
