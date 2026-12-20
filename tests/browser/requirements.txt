@@ -1,2 +1,3 @@
 # Browser tests only; not needed by the app or the default pytest suite.
 playwright==1.57.0  # Apache-2.0
+latex2mathml==3.81.1  # MIT; scripts/build_pdfs.py renders LaTeX in MODEL_AND_ASSUMPTIONS.pdf

@@ -63,6 +63,7 @@ Every series below is public. All are on the challenge data list or its recommen
 | ACS 2020–2024 5-year (Lab) | Public domain, U.S. government work | `data/sample/lab/{PA,NH}.json` |
 | Census cartographic boundaries, counties 2024 (Lab) | Public domain; simplified in-repo | `data/sample/lab/{PA,NH}_counties.geo.json` |
 | WPRDC Allegheny assessments, lot-area bins only | CC0 1.0; 2012 base-year land values | `data/sample/lab/allegheny_lots.json` |
+| PASDA Erie County Parcels, lot-area counts only | Pennsylvania state open data (official portal); aggregate counts, no geometry or owner fields | `data/sample/erie_lots.json` |
 | HUD FY2026 FMR workbook (optional Lab context) | Public domain; not a model input | committed extract, vintage labeled |
 | Lab zoning evidence | Team summaries of public law with source URLs | `config/lab/evidence/{PA,NH}.yaml` |
 | ACS B25004 vacancy breakdown, BLS CES construction jobs & materials PPI, USDOT NTAD transit stops, 2024 Gazetteer water/land, VGIN & Microsoft v2 footprint counts, and 11 official state GIS portal counts | Public domain federal series and public state open-data aggregates; zero PII or raw geometry | `data/sample/official_sources.json` |
@@ -83,6 +84,7 @@ Direct dependencies are pinned in `requirements.txt`. `tests/test_licenses.py` r
 | packaging (pytest) | Apache-2.0 or BSD | Dev, transitive | Not imported by the app |
 | Pygments (pytest 9) | BSD-2-Clause | Dev, transitive | Not imported by the app |
 | Playwright 1.57.0 | Apache-2.0 | Dev (browser tests and `scripts/build_pdfs.py`) | Pinned in `tests/browser/requirements.txt`; not imported by the app |
+| latex2mathml 3.81.1 | MIT | Dev (`scripts/build_pdfs.py` only) | Renders the LaTeX in `MODEL_AND_ASSUMPTIONS.pdf` as MathML; no dependencies; not imported by the app |
 
 The web client has no npm dependencies, no chart library, and no remote font. Python's standard library serves HTTP. There is no Flask, FastAPI, or copyleft package. pandas is not imported by the app; `requirements-dev.txt` pins it for the CSV test only, because NumPy's license expression includes CC0.
 

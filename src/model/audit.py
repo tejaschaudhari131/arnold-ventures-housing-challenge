@@ -12,8 +12,9 @@ Every block here is a side check. None of them changes a published headline.
 3. ``fee_benchmark``: the "$50k Handbook Benchmark Comparison". The published
    fee scenario halves segment fees ($15,000 single-family, $25,000 2-4 unit,
    $40,000 5+). This reruns the same equations with the uniform $50,000 stack.
-4. ``allegheny_lot_check``: the 403,843 WPRDC Allegheny County residential
-   parcels against Pennsylvania's imputed 0.89 ADU lot share.
+4. ``allegheny_lot_check`` and ``erie_lot_check``: the 403,843 WPRDC Allegheny
+   County residential parcels and the 112,686 PASDA Erie County parcels against
+   Pennsylvania's imputed 0.89 ADU lot share.
 5. ``dataset_usage``: which datasets feed equations, which only validate or
    give context, and which are reference-only portals.
 6. ``reconciliation``: the parameter differences behind the Screening-to-Lab
@@ -35,6 +36,8 @@ from src.model.sensitivity import monte_carlo
 ROOT = Path(__file__).resolve().parents[2]
 ALLEGHENY_LOTS = ROOT / "data" / "sample" / "lab" / "allegheny_lots.json"
 ALLEGHENY_FIPS = "42003"
+ERIE_LOTS = ROOT / "data" / "sample" / "erie_lots.json"
+ERIE_FIPS = "42049"
 FEE_BENCHMARK_LABEL = "$50k Handbook Benchmark Comparison"
 REFORM_LABELS = {
     "adu": "Accessory dwelling units",
@@ -308,6 +311,75 @@ def _lot_row(result: dict[str, Any], share: float, label: str = "") -> dict[str,
     }
 
 
+def erie_lot_check(
+    fixtures: dict[str, Any],
+    assumptions: Any,
+    overrides: dict[str, Any] | None = None,
+    reform_weights: dict[str, Any] | None = None,
+    result: dict[str, Any] | None = None,
+    path: Path = ERIE_LOTS,
+) -> dict[str, Any]:
+    """Observed Erie County lot shares (PASDA, all parcel types) against the imputed screen.
+
+    The layer has no land-use field, so farms, commercial, and vacant parcels are
+    included. Large non-residential parcels push the share up, so this is an
+    upper-side bracket; Allegheny's single-family parcels are the lower side.
+    """
+    doc = json.loads(path.read_text(encoding="utf-8"))
+    params = assumptions.resolve("PA", overrides)
+    cutoff = float(params["adu_semi_min_lot_sqft"])
+    bins = _bins([float(edge) for edge in doc["lot_edges_sqft"]], [float(n) for n in doc["counts"]])
+    share_cutoff = share_at_least(bins, cutoff)
+    share_7500 = share_at_least(bins, 7500.0)
+    imputed = float(params["imputed_lot_feasible_share"])
+    published = result or simulate_state(fixtures, assumptions, "PA", overrides, reform_weights=reform_weights)
+    side = _cached(
+        ("lot_check", overrides or {}, reform_weights, round(share_cutoff, 6)),
+        lambda: simulate_state(fixtures, assumptions, "PA", overrides, reform_weights=reform_weights, lot_share_override=share_cutoff),
+    )
+
+    def row(run: dict[str, Any], share: float, label: str) -> dict[str, Any]:
+        county = next(item for item in run["counties"] if item["fips"] == ERIE_FIPS)
+        return {
+            "label": label,
+            "lot_share": share,
+            "pa_adu": float(run["scenarios"]["adu"]["incremental_completions"]),
+            "pa_package": _package(run),
+            "erie_adu": int(county["adu"]),
+        }
+
+    rows = [
+        {**row(published, float(published["lot_feasible_share"]), "Published (imputed)"), "provenance": {"lot_share": "assumed"}},
+        row(side, share_cutoff, f"Erie parcels >= {cutoff:,.0f} sq ft (all types)"),
+    ]
+    rows[1]["pa_adu_change"] = rows[1]["pa_adu"] - rows[0]["pa_adu"]
+    rows[0]["pa_adu_change"] = 0.0
+    parcels = int(doc["parcels"])
+    return stamp_tree({
+        "source": doc["source"],
+        "layer": doc["layer"],
+        "access_date": doc["access_date"],
+        "scope": doc["scope"],
+        "file": "data/sample/erie_lots.json",
+        "parcels": parcels,
+        "cutoff_sqft": cutoff,
+        "observed_share_at_cutoff": share_cutoff,
+        "observed_share_at_7500": share_7500,
+        "imputed_share": imputed,
+        "gap_vs_imputed": share_cutoff - imputed,
+        "rows": rows,
+        "note": (
+            f"{parcels:,} Erie County parcels from PASDA, Pennsylvania's official portal. The layer has no land-use "
+            f"field, so every parcel type is counted. {share_cutoff:.1%} are at least {cutoff:,.0f} sq ft and "
+            f"{share_7500:.1%} at least 7,500 sq ft. Farms, commercial, and vacant land raise that share, so it is "
+            f"an upper-side bracket. Even so it sits below the {imputed:.0%} imputation, as does Allegheny's "
+            "single-family share: both observed counties suggest the imputed screen is generous for Pennsylvania. "
+            "The published headline keeps the imputed share."
+        ),
+        "provenance": {"parcels": "observed", "cutoff_sqft": "assumed", "imputed_share": "assumed"},
+    })
+
+
 # Where each dataset family enters the tool. "model_input" feeds an equation
 # behind a published number. "validation" checks or contextualizes a number
 # without moving it. "reference" is catalogued only.
@@ -346,6 +418,13 @@ DATASET_USAGE: list[dict[str, Any]] = [
         "role": "model_input",
         "used_for": "Lab host-lot grid for Allegheny County. In Screening it is a validation check only (see the Allegheny lot-share check).",
         "where": "data/sample/lab/allegheny_lots.json",
+    },
+    {
+        "id": "pasda_erie",
+        "name": "PASDA Erie County Parcels lot-area bins (112,686 parcels, all types)",
+        "role": "validation",
+        "used_for": "Second observed Pennsylvania county for the lot-share check, from the official state portal. The layer has no land-use field, so it is an upper-side bracket. Not an equation input.",
+        "where": "data/sample/erie_lots.json (refresh: python -m src.data.erie_lots)",
     },
     {
         "id": "transit_inventory",
@@ -536,8 +615,7 @@ def judge_audit(
         )
     band = published_band(fixtures, assumptions, state, overrides, reform_weights, draws)
     pa = state == "PA"
-    full_mix = reform_weights is None or all(float(reform_weights.get(rid, 1.0)) == 1.0 for rid in REFORM_IDS)
-    default_view = not overrides and full_mix
+    default_view = is_default_view(overrides, reform_weights)
     return stamp_tree({
         "state": state,
         "name": result["name"],
@@ -554,6 +632,7 @@ def judge_audit(
         "allegheny_lot_check": (
             allegheny_lot_check(fixtures, assumptions, overrides, reform_weights, result) if pa else None
         ),
+        "erie_lot_check": erie_lot_check(fixtures, assumptions, overrides, reform_weights, result) if pa else None,
         "reconciliation": reconciliation(fixtures, assumptions) if pa and default_view else None,
         "dataset_usage": dataset_usage(),
         "verify": {
@@ -607,6 +686,20 @@ def audit_markdown(audit: dict[str, Any]) -> str:
                 f"| {row['label']} | {row['lot_share']:.3f} | {row['pa_adu']:,.0f} | {row['pa_package']:,.0f} | {row['allegheny_adu']:,} |"
             )
         lines += ["", lot["note"]]
+    erie = audit.get("erie_lot_check")
+    if erie:
+        lines += [
+            "",
+            "### Erie County parcel lot-share check (PASDA, official portal)",
+            "",
+            "| Lot share | Share | PA ADUs | PA package | Erie ADUs |",
+            "| --------- | ----: | ------: | ---------: | --------: |",
+        ]
+        for row in erie["rows"]:
+            lines.append(
+                f"| {row['label']} | {row['lot_share']:.3f} | {row['pa_adu']:,.0f} | {row['pa_package']:,.0f} | {row['erie_adu']:,} |"
+            )
+        lines += ["", erie["note"]]
     rec = audit.get("reconciliation")
     if rec:
         lines += [
@@ -636,3 +729,119 @@ def dataset_usage_markdown(usage: dict[str, Any]) -> str:
             lines.append("")
             lines.append(f"Data gap: {gap}")
     return "\n".join(lines) + "\n"
+
+
+# --- Published default-view audit --------------------------------------------
+# The live site serves the default view of every state from this committed
+# file, so a cold serverless start does not rerun 250 draws. Overrides and
+# custom reform mixes are always computed live. The file carries a fingerprint
+# of every input; if any input changes without a rebuild, the server ignores the
+# file and computes live, and tests/test_judge_audit.py fails.
+
+PUBLISHED_AUDIT = ROOT / "data" / "sample" / "published_audit.json"
+_FINGERPRINT_DIRS = ("config", "data/sample", "src/model", "src/lab", "src/data")
+_FINGERPRINT_FILES = ("src/adu_fee_note.py", "src/plain.py", "src/insight.py")
+_FINGERPRINT_SUFFIXES = {".py", ".yaml", ".yml", ".json"}
+
+
+def inputs_fingerprint() -> str:
+    import hashlib
+
+    paths = []
+    for folder in _FINGERPRINT_DIRS:
+        for path in (ROOT / folder).rglob("*"):
+            if path.is_file() and path.suffix in _FINGERPRINT_SUFFIXES and "__pycache__" not in path.parts:
+                paths.append(path)
+    paths += [ROOT / name for name in _FINGERPRINT_FILES]
+    digest = hashlib.sha256()
+    # Sort by the POSIX string: WindowsPath ordering is case-insensitive, PosixPath is not.
+    for path in sorted(set(paths), key=lambda item: item.relative_to(ROOT).as_posix()):
+        if path == PUBLISHED_AUDIT:
+            continue
+        digest.update(path.relative_to(ROOT).as_posix().encode())
+        digest.update(path.read_bytes().replace(b"\r\n", b"\n"))
+    return digest.hexdigest()[:16]
+
+
+def _round_floats(node: Any, digits: int = 4) -> Any:
+    if isinstance(node, float):
+        return round(node, digits)
+    if isinstance(node, dict):
+        return {key: _round_floats(value, digits) for key, value in node.items()}
+    if isinstance(node, list):
+        return [_round_floats(value, digits) for value in node]
+    return node
+
+
+def published_state(fixtures: dict[str, Any], assumptions: Any, state: str) -> dict[str, Any]:
+    """Default-view audit and package sensitivity for one state, rounded for the committed file."""
+    from src.model.sensitivity import tornado
+
+    return _round_floats(
+        {
+            "audit": judge_audit(fixtures, assumptions, state),
+            "sensitivity": {
+                "tornado": tornado(fixtures, assumptions, state, "combined"),
+                "monte_carlo": monte_carlo(fixtures, assumptions, state, "combined", draws=assumptions.monte_carlo_draws),
+            },
+        }
+    )
+
+
+def build_published(fixtures: dict[str, Any], assumptions: Any) -> dict[str, Any]:
+    from src.data.schema import CHALLENGE_STATES
+
+    return {
+        "note": (
+            "Default-view judge audit and package sensitivity for every state. Regenerate with "
+            "`python -m src.model.audit --write`. Floats are rounded to 4 decimals."
+        ),
+        "inputs_fingerprint": inputs_fingerprint(),
+        "states": {code: published_state(fixtures, assumptions, code) for code in CHALLENGE_STATES},
+    }
+
+
+_PUBLISHED: dict[str, Any] = {}
+
+
+def load_published(path: Path = PUBLISHED_AUDIT) -> dict[str, Any] | None:
+    """The committed file, or None when it is missing or its inputs changed."""
+    if "doc" not in _PUBLISHED:
+        doc = None
+        if path.is_file():
+            candidate = json.loads(path.read_text(encoding="utf-8"))
+            if candidate.get("inputs_fingerprint") == inputs_fingerprint():
+                doc = candidate
+        _PUBLISHED["doc"] = doc
+    return _PUBLISHED["doc"]
+
+
+def is_default_view(overrides: dict[str, Any] | None, reform_weights: dict[str, Any] | None) -> bool:
+    if overrides:
+        return False
+    return reform_weights is None or all(float(reform_weights.get(rid, 1.0)) == 1.0 for rid in REFORM_IDS)
+
+
+def main(argv: list[str] | None = None) -> int:
+    import argparse
+
+    from src.bundle import load_bundle
+
+    parser = argparse.ArgumentParser(description="Build the committed default-view judge audit.")
+    parser.add_argument("--write", action="store_true", help=f"Write {PUBLISHED_AUDIT.relative_to(ROOT).as_posix()}")
+    args = parser.parse_args(argv)
+    fixtures, assumptions = load_bundle()
+    doc = build_published(fixtures, assumptions)
+    if args.write:
+        PUBLISHED_AUDIT.write_text(json.dumps(doc, separators=(",", ":"), sort_keys=True) + "\n", encoding="utf-8")
+        print(f"Wrote {PUBLISHED_AUDIT.relative_to(ROOT).as_posix()} ({doc['inputs_fingerprint']})")
+    else:
+        committed = load_published()
+        same = committed is not None and committed["states"] == json.loads(json.dumps(doc["states"]))
+        print("published audit matches" if same else "published audit is stale; rerun with --write")
+        return 0 if same else 1
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

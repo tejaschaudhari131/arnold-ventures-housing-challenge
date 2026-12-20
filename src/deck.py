@@ -16,7 +16,7 @@ from src.adu_fee_note import comparison
 from src.bundle import load_bundle
 from src.export.report import simulate_many
 from src.lab.explain import assumption_catalog, locked_results
-from src.model.audit import allegheny_lot_check, fee_benchmark
+from src.model.audit import allegheny_lot_check, erie_lot_check, fee_benchmark
 from src.model.crossval import cross_validate_tier1
 from src.model.playhouse_insights import build_state_insights, official_sources_catalog
 from src.plain import homes, money
@@ -71,6 +71,7 @@ def render_deck_html() -> str:
     off_cat = official_sources_catalog(fixtures)
     pa_fee = fee_benchmark(fixtures, assumptions, "PA")
     pa_lots = allegheny_lot_check(fixtures, assumptions)
+    pa_erie = erie_lot_check(fixtures, assumptions)
     pa_ins = build_state_insights(fixtures, assumptions, "PA", single_stair=True)
     off_sum = off_cat["summary"]
     pa_stair_lift = float(
@@ -344,7 +345,7 @@ def render_deck_html() -> str:
                 <thead><tr><th>Tier-1 State</th><th>Observed Fit</th><th>Imputed Fit</th><th>ADU Diff</th><th>Pkg Diff</th><th>Band Ratio</th></tr></thead>
                 <tbody>{xval_rows}</tbody>
               </table>
-              <p class="lead-note"><strong>How the data is used:</strong> of the {int(off_sum['handbook_families_integrated'])} Handbook dataset families, {int(off_sum['families_feeding_model'])} feed model equations (ACS, permits, gazetteer, screened transit stops), {int(off_sum['families_validation'])} validate or add context (FHFA, BLS, HUD FMR, vacancy, footprints), and the {int(off_sum['states_covered'])} state GIS portals are reference only ({int(off_sum['total_gis_records_observed']):,} catalogued records). Lot sizes enter only through the CT, WI, UT, and HI extracts and, for PA, {pa_lots['parcels']:,} WPRDC Allegheny parcels.</p>
+              <p class="lead-note"><strong>How the data is used:</strong> of the {int(off_sum['handbook_families_integrated'])} Handbook dataset families, {int(off_sum['families_feeding_model'])} feed model equations (ACS, permits, gazetteer, screened transit stops), {int(off_sum['families_validation'])} validate or add context (FHFA, BLS, HUD FMR, vacancy, footprints), and the {int(off_sum['states_covered'])} state GIS portals are reference only ({int(off_sum['total_gis_records_observed']):,} catalogued records). Lot sizes enter only through the CT, WI, UT, and HI extracts; for PA, {pa_lots['parcels']:,} WPRDC Allegheny and {pa_erie['parcels']:,} PASDA Erie parcels are side checks.</p>
             </div>
             <div class="card-box">
               <h3>PA ADU Uncertainty Widths</h3>
@@ -352,7 +353,7 @@ def render_deck_html() -> str:
                 <li><strong>Behavioral &amp; Cost Assumptions (p10–p90):</strong> {_h(adu_env_span)} homes</li>
                 <li><strong>Missing Municipal Zoning Map:</strong> {_h(adu_zon_span)} homes</li>
                 <li><strong>Census ACS Survey Error (±MOE):</strong> {_h(adu_moe_span)} homes</li>
-                <li><strong>Allegheny parcel check:</strong> {round(100 * pa_lots['observed_share_at_cutoff'])}% of lots ≥{pa_lots['cutoff_sqft']:,.0f} sq ft vs {round(100 * pa_lots['imputed_share'])}% imputed; Screening PA ADUs {_h(pa_lots['rows'][0]['pa_adu'])} → {_h(pa_lots['rows'][1]['pa_adu'])} at that share {_tag('calculated')}</li>
+                <li><strong>Observed PA parcel checks:</strong> Allegheny single-family {round(100 * pa_lots['observed_share_at_cutoff'])}% and Erie all-parcel {round(100 * pa_erie['observed_share_at_cutoff'])}% of lots ≥{pa_lots['cutoff_sqft']:,.0f} sq ft, both below the {round(100 * pa_lots['imputed_share'])}% imputation; Screening PA ADUs {_h(pa_lots['rows'][0]['pa_adu'])} → {_h(pa_lots['rows'][1]['pa_adu'])}–{_h(pa_erie['rows'][1]['pa_adu'])} {_tag('calculated')}</li>
               </ul>
               <p><em>Takeaway:</em> Lawmakers should not delay fee reform waiting for parcel maps—behavioral &amp; fee uncertainty is 3× wider than zoning-prior uncertainty.</p>
             </div>

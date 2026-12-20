@@ -13,7 +13,7 @@ from __future__ import annotations
 
 from typing import Any
 
-from src.model.audit import allegheny_lot_check, fee_benchmark
+from src.model.audit import allegheny_lot_check, erie_lot_check, fee_benchmark
 from src.model.engine import simulate_state
 from src.model.provenance import LEGEND, stamp_tree
 
@@ -316,6 +316,7 @@ def build_case_study(
         "adu_fee_note": _adu_fee_note(),
         "fee_benchmark": fees,
         "lot_check": lot_check,
+        "erie_check": erie_lot_check(fixtures, assumptions, overrides, reform_weights, result),
     }
     return stamp_tree(study)
 
@@ -408,6 +409,11 @@ def render_markdown(study: dict[str, Any]) -> str:
         f"Source: {study['lot_check']['source']}, resource `{study['lot_check']['resource_id']}` ({study['lot_check']['license']}), "
         f"committed as aggregate bins in `{study['lot_check']['file']}`. The engine's own bin interpolation (`share_at_least`) computes the shares.",
         "",
+        f"A second observed county brackets the other side. {study['erie_check']['note']} "
+        f"Applied statewide, the Erie share would put Pennsylvania's ADUs at {_fmt(study['erie_check']['rows'][1]['pa_adu'])} "
+        f"(package {_fmt(study['erie_check']['rows'][1]['pa_package'])}). Source: {study['erie_check']['source']}, "
+        f"accessed {study['erie_check']['access_date']}, committed as aggregate counts in `{study['erie_check']['file']}`.",
+        "",
         "## 4. Calculated county results",
         "",
         study["steps"][3]["body"],
@@ -448,7 +454,7 @@ def render_markdown(study: dict[str, Any]) -> str:
         f"| assumed | {LEGEND['assumed']} |",
         f"| calculated | {LEGEND['calculated']} |",
         "",
-        "Sources that feed the equations, all on the challenge's official data list: ACS 2019–2023 5-year summary file; Building Permits Survey annual county files, 2023–2025 (`BPS 2023-2025` for Pennsylvania; 2022–2024 for the nine screening-only states); Census 2024 county gazetteer. Context only, reported beside results but not used in an equation: Census population estimates NST-EST2024; FHFA All-Transactions state house-price index. Validation only: WPRDC Allegheny County Property Assessments lot-area bins (CC0), a county open-data portal that is not on the official state list; it drives the parcel cross-check above and the Lab's Allegheny host grid, not this published total. Pennsylvania's official portal, PASDA, publishes parcels for Erie County only, so no statewide lot-size file exists. Licenses and vintages are in `docs/DATA_PROVENANCE.md`.",
+        "Sources that feed the equations, all on the challenge's official data list: ACS 2019–2023 5-year summary file; Building Permits Survey annual county files, 2023–2025 (`BPS 2023-2025` for Pennsylvania; 2022–2024 for the nine screening-only states); Census 2024 county gazetteer. Context only, reported beside results but not used in an equation: Census population estimates NST-EST2024; FHFA All-Transactions state house-price index. Validation only: WPRDC Allegheny County Property Assessments lot-area bins (CC0), a county open-data portal that is not on the official state list; it drives the parcel cross-check above and the Lab's Allegheny host grid, not this published total. Pennsylvania's official portal, PASDA, publishes parcels for Erie County only, so no statewide lot-size file exists; its Erie bins are the second validation check above. Licenses and vintages are in `docs/DATA_PROVENANCE.md`.",
         "",
     ]
     return "\n".join(lines)

@@ -1204,6 +1204,21 @@
         (heroBandLoading ? "Loading the 403,843-parcel check…" : "Unavailable.") + "</p></section>";
     }
 
+    var erie = auditDoc && auditDoc.erie_lot_check;
+    if (erie) {
+      html += '<section class="audit-block" id="audit-erie"><h3>4b. Erie County parcel lot-share check (PASDA, official portal)</h3>' +
+        "<p>" + escapeHtml(erie.note) + "</p>" +
+        auditTable("Pennsylvania ADU lot screen: published imputation versus all Erie County parcels.",
+          ["Lot share", "Share", "PA ADUs", "PA package", "Erie ADUs"],
+          erie.rows.map(function (row) {
+            return [escapeHtml(row.label), row.lot_share.toFixed(3) + " " + badge(row.label.indexOf("Published") === 0 ? "assumed" : "calculated"),
+              integer(row.pa_adu) + (row.pa_adu_change ? " (" + (row.pa_adu_change > 0 ? "+" : "") + integer(row.pa_adu_change) + ")" : ""),
+              integer(row.pa_package), integer(row.erie_adu)];
+          })) +
+        '<p class="help">Source: ' + escapeHtml(erie.source) + ", accessed " + escapeHtml(erie.access_date) + ", <code>" +
+        escapeHtml(erie.file) + "</code>. Refresh with <code>python -m src.data.erie_lots</code>.</p></section>";
+    }
+
     var rec = auditDoc && auditDoc.reconciliation;
     if (rec) {
       html += '<section class="audit-block" id="audit-reconcile"><h3>5. Why Screening (' + integer(rec.screening_package) + ") and the Lab (" +
