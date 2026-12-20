@@ -13,7 +13,7 @@ A concise deck (≤30 slides) covering:
 1. **Assumptions and limitations** — what matters most and what the tool cannot say.
 1. **How to use it** — who runs it and how.
 
-Export the final deck to PDF so reviewers can open it without your software.
+Export the final deck to PDF so reviewers can open it without your software. Stateframe's committed export is `docs/STATEFRAME_DECK.pdf` (16 slides), rebuilt from `/deck` with `python scripts/build_pdfs.py deck`.
 
 # Demo Video
 

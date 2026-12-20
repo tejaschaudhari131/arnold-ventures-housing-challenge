@@ -5,13 +5,15 @@
 Pennsylvania is a tier-2 state in this model: Census, permits, the gazetteer,
 and the FHFA index are observed, and the lot-size screen is imputed. Allegheny
 County is the worked example. Its pro forma is one row. The official state
-total is the sum of all 67 county rows. No Pittsburgh parcel file is used.
+total is the sum of all 67 county rows. The published total uses no parcel
+file; the WPRDC Allegheny lot-area bins appear only as a side cross-check.
 """
 
 from __future__ import annotations
 
 from typing import Any
 
+from src.model.audit import allegheny_lot_check, fee_benchmark
 from src.model.engine import simulate_state
 from src.model.provenance import LEGEND, stamp_tree
 
@@ -52,6 +54,9 @@ def build_case_study(
     package_sum = sum(county["combined"] for county in result["counties"])
     share = 0.0 if rounded_package == 0 else allegheny["combined"] / rounded_package
     annual_permits = raw["bps_sf"] + raw["bps_two"] + raw["bps_three_four"] + raw["bps_five_plus"]
+    fees = fee_benchmark(fixtures, assumptions, "PA", overrides, reform_weights, result)
+    lot_check = allegheny_lot_check(fixtures, assumptions, overrides, reform_weights, result)
+    lot_rows = lot_check["rows"]
 
     observed = {
         "kind": "observed",
@@ -77,6 +82,9 @@ def build_case_study(
         "imputed_lot_feasible_share": params["imputed_lot_feasible_share"],
         "fee_challenge_baseline": params["fee_challenge_baseline"],
         "fee_reduction_fraction": params["fee_reduction_fraction"],
+        "sf_fee_per_unit": params["sf_fee_per_unit"],
+        "mm_fee_per_unit": params["mm_fee_per_unit"],
+        "tod_fee_per_unit": params["tod_fee_per_unit"],
         "supply_elasticity": params["supply_elasticity"],
         "adu_cost_psf": params["adu_cost_psf"],
         "adu_sqft": params["adu_sqft"],
@@ -151,11 +159,16 @@ def build_case_study(
             "Pennsylvania has no lot-size extract in this model. The share of lots that can hold a 600 sq ft ADU is the published imputation, borrowed from the tier-1 screening range.",
         ),
         _field(
-            "Challenge fee stack",
+            "Handbook fee stack (side comparison)",
             params["fee_challenge_baseline"],
             "assumed",
             "Challenge comparability assumption, not a Pennsylvania fee study",
-            "The fee scenario cuts half of a $50,000 stack. That stack is not a measurement of Allegheny County's fees.",
+            (
+                "The published fee scenario halves segment fee assumptions "
+                f"(${_fmt(params['sf_fee_per_unit'])} single-family, ${_fmt(params['mm_fee_per_unit'])} 2–4 unit, "
+                f"${_fmt(params['tod_fee_per_unit'])} 5+). The uniform $50,000 Handbook stack is a side comparison. "
+                "Neither is a measurement of Allegheny County's fees."
+            ),
         ),
         _field(
             "Already-legal ADU share",
@@ -198,7 +211,7 @@ def build_case_study(
                 f"The other {len(raw_state['counties']) - 1} counties use the same equations. "
                 "The state total is their sum. The on-screen equation trace still opens on the largest county, "
                 "which is Philadelphia, because that is where the most homes are. "
-                "This walkthrough does not use a Pittsburgh parcel file."
+                "The published total uses no parcel file. Observed Allegheny lot sizes appear only in a side cross-check."
             ),
         },
         {
@@ -222,10 +235,15 @@ def build_case_study(
                 "not a measurement of Allegheny lots. "
                 f"The model also assumes that about {_fmt(100 * params['adu_already_legal_share'], 0)} percent of "
                 "single-family lots already have the benchmark ADU right, because Pennsylvania has not preempted local zoning. "
-                f"The fee scenario uses a ${_fmt(params['fee_challenge_baseline'])} stack and a "
-                f"{_fmt(100 * params['fee_reduction_fraction'], 0)} percent cut. "
-                "Those are challenge comparability assumptions. Construction cost per square foot, the supply elasticity, "
-                "and the feasibility hurdle are assumptions too. Move the lot-share slider to see only the ADU path change."
+                f"The fee scenario halves segment fee assumptions (${_fmt(params['sf_fee_per_unit'])} single-family, "
+                f"${_fmt(params['mm_fee_per_unit'])} 2–4 unit, ${_fmt(params['tod_fee_per_unit'])} 5+) and adds "
+                f"{_fmt(fees['fees']['segment'])} completions statewide; on the Handbook's uniform "
+                f"${_fmt(params['fee_challenge_baseline'])} stack it would add {_fmt(fees['fees']['handbook'])}. "
+                "Those are comparability assumptions, not fee studies. Construction cost per square foot, the supply elasticity, "
+                "and the feasibility hurdle are assumptions too. Move the lot-share slider to see only the ADU path change. "
+                f"A side check against {lot_check['parcels']:,} observed WPRDC Allegheny parcels finds "
+                f"{_fmt(100 * lot_check['observed_share_at_cutoff'], 0)} percent at least {_fmt(lot_check['cutoff_sqft'])} sq ft, "
+                f"below the {_fmt(100 * lot_check['imputed_share'], 0)} percent imputation."
             ),
         },
         {
@@ -238,7 +256,7 @@ def build_case_study(
                 f"{_fmt(allegheny['parking'])} from parking reform (calculated), and {_fmt(allegheny['fees'])} from the fee cut (calculated). "
                 f"The package, after overlap, is {_fmt(allegheny['combined'])} net completions (calculated). "
                 "Each of those reform figures is calculated. The prices and the stock underneath them are observed. "
-                "The lot screen and the fee stack underneath them are assumed. "
+                "The lot screen and the fee assumptions underneath them are assumed. "
                 + (
                     allegheny["close_call_reason"]
                     if allegheny["close_call"]
@@ -264,9 +282,15 @@ def build_case_study(
             "title": "What a parcel extract would change, and what it would not",
             "body": (
                 "A public lot-size extract for Pennsylvania would retag the lot screen from assumed to calculated-from-observed-bins, "
-                "the way Connecticut and Wisconsin already work. It would not replace the ACS prices, the permit run-rate, "
-                "or the rule that counties sum to the state. It would also not turn the $50,000 fee stack into a measurement. "
-                "Until that extract is in the benchmark, completeness stays below the tier-1 states and this page is the "
+                "the way Connecticut and Wisconsin already work. Allegheny's WPRDC bins show the size of that change: "
+                f"at the observed {_fmt(100 * lot_rows[1]['lot_share'], 0)} percent share, Allegheny's ADUs move from "
+                f"{_fmt(lot_rows[0]['allegheny_adu'])} to {_fmt(lot_rows[1]['allegheny_adu'])}, and applying that share statewide moves "
+                f"Pennsylvania's ADUs from {_fmt(lot_rows[0]['pa_adu'])} to {_fmt(lot_rows[1]['pa_adu'])} "
+                f"(package {_fmt(lot_rows[0]['pa_package'])} to {_fmt(lot_rows[1]['pa_package'])}). "
+                "Allegheny is more built-up than most of the state, so that is a lower-side sensitivity, not a replacement. "
+                "An extract would not replace the ACS prices, the permit run-rate, "
+                "or the rule that counties sum to the state. It would also not turn the fee assumptions into a measurement. "
+                "Until a statewide extract is in the benchmark, completeness stays below the tier-1 states and this page is the "
                 "incomplete-data case: the same equations, with the missing field labeled instead of invented."
             ),
         },
@@ -290,6 +314,8 @@ def build_case_study(
         "explanations": {key: result["scenarios"][key]["explanation"] for key in result["scenarios"]},
         "provenance_legend": LEGEND,
         "adu_fee_note": _adu_fee_note(),
+        "fee_benchmark": fees,
+        "lot_check": lot_check,
     }
     return stamp_tree(study)
 
@@ -355,12 +381,32 @@ def render_markdown(study: dict[str, Any]) -> str:
         f"| Geographically eligible share of the single-family stock | {assumed['geography_eligible_share']:.0%} | assumed | No urban-growth or sewer boundary is ingested for Pennsylvania. |",
         f"| ADU hard cost | ${assumed['adu_cost_psf']:,.0f} per sq ft | assumed | National cost assumption, indexed by the state's permit valuation. |",
         f"| ADU size | {_fmt(assumed['adu_sqft'])} sq ft | assumed | Benchmark size. |",
-        f"| Fee stack in the fee scenario | ${_fmt(assumed['fee_challenge_baseline'])} | assumed | Challenge comparability case. Not Allegheny County's fee schedule. |",
+        f"| Fee in the fee scenario, by segment | ${_fmt(assumed['sf_fee_per_unit'])} / ${_fmt(assumed['mm_fee_per_unit'])} / ${_fmt(assumed['tod_fee_per_unit'])} | assumed | Single-family / 2–4 unit / 5+ segment fees. Not Allegheny County's fee schedule. |",
+        f"| Handbook fee stack (side comparison) | ${_fmt(assumed['fee_challenge_baseline'])} | assumed | Challenge comparability case, shown beside the published segment-fee result. |",
         f"| Fee cut | {assumed['fee_reduction_fraction']:.0%} | assumed | The benchmark cut. |",
         f"| Supply elasticity | {assumed['supply_elasticity']:.2f} | assumed | Turns a cost saving into extra baseline permits. |",
         f"| Feasibility hurdle | {assumed['feasibility_threshold']:.2f} | assumed | A site clears when residual margin exceeds this. Central is zero. |",
         "",
         f"Lot-screen note from the engine: {study['lot_feasible_note']}",
+        "",
+        f"Fee benchmark: the published fee scenario adds {_fmt(study['fee_benchmark']['fees']['segment'])} Pennsylvania completions on segment fees. "
+        f"On the uniform ${_fmt(assumed['fee_challenge_baseline'])} Handbook stack it would add {_fmt(study['fee_benchmark']['fees']['handbook'])}, "
+        f"and the package would be {_fmt(study['fee_benchmark']['package']['handbook'])} instead of {_fmt(study['fee_benchmark']['package']['segment'])}. "
+        "The published figures use the segment fees.",
+        "",
+        "### Observed parcel cross-check: Allegheny County lot sizes",
+        "",
+        study["lot_check"]["note"],
+        "",
+        "| Lot share used | Share | Allegheny ADUs | Pennsylvania ADUs | Pennsylvania package |",
+        "| -------------- | ----: | -------------: | ----------------: | -------------------: |",
+        *[
+            f"| {row['label']} | {row['lot_share']:.3f} | {_fmt(row['allegheny_adu'])} | {_fmt(row['pa_adu'])} | {_fmt(row['pa_package'])} |"
+            for row in study["lot_check"]["rows"]
+        ],
+        "",
+        f"Source: {study['lot_check']['source']}, resource `{study['lot_check']['resource_id']}` ({study['lot_check']['license']}), "
+        f"committed as aggregate bins in `{study['lot_check']['file']}`. The engine's own bin interpolation (`share_at_least`) computes the shares.",
         "",
         "## 4. Calculated county results",
         "",
@@ -402,7 +448,7 @@ def render_markdown(study: dict[str, Any]) -> str:
         f"| assumed | {LEGEND['assumed']} |",
         f"| calculated | {LEGEND['calculated']} |",
         "",
-        "Sources, all on the official data list: ACS 2019–2023 5-year summary file; Building Permits Survey annual county files, 2023–2025 (`BPS 2023-2025` for Pennsylvania; 2022–2024 for the nine screening-only states); Census population estimates NST-EST2024; Census 2024 county gazetteer; FHFA All-Transactions state house-price index. Licenses and vintages are in `docs/DATA_PROVENANCE.md`.",
+        "Sources that feed the equations, all on the challenge's official data list: ACS 2019–2023 5-year summary file; Building Permits Survey annual county files, 2023–2025 (`BPS 2023-2025` for Pennsylvania; 2022–2024 for the nine screening-only states); Census 2024 county gazetteer. Context only, reported beside results but not used in an equation: Census population estimates NST-EST2024; FHFA All-Transactions state house-price index. Validation only: WPRDC Allegheny County Property Assessments lot-area bins (CC0), a county open-data portal that is not on the official state list; it drives the parcel cross-check above and the Lab's Allegheny host grid, not this published total. Pennsylvania's official portal, PASDA, publishes parcels for Erie County only, so no statewide lot-size file exists. Licenses and vintages are in `docs/DATA_PROVENANCE.md`.",
         "",
     ]
     return "\n".join(lines)

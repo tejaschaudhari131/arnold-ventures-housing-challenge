@@ -14,7 +14,7 @@ Stateframe also borrows interaction ideas from that project: a map a person can 
 
 # AI-Assisted Code Generation
 
-Cursor cloud agents and Grok Bot assistants drafted code, tests, the web client, and documentation under the authors' specification. The authors are responsible for the equations, the committed figures, and the Apache-2.0 license on the output. Cursor's terms, as used for this challenge submission, permit the authors to own and openly license the generated source. No prompt, weight, or hidden chain is required to run, test, or modify Stateframe. A reviewer can recompute every published integer from `bash scripts/test.sh` and the files in `config/` and `data/sample/`.
+Cursor cloud agents, Grok Bot assistants, Claude Opus, and GitHub Copilot drafted code, tests, the web client, and documentation under the authors' specification. In the final pre-submission pass, GitHub Copilot (agent mode, powered by Claude Opus) drafted the judge audit (`src/model/audit.py`: published p10–p90 band, Shapley split readout, $50k Handbook fee benchmark, Allegheny parcel lot-share check, dataset usage matrix), the PDF build script, and the related documentation and tests. The authors are responsible for the equations, the committed figures, and the Apache-2.0 license on the output. The terms of Cursor, GitHub Copilot, and Anthropic's Claude, as used for this challenge submission, permit the authors to own and openly license the generated source. No prompt, weight, or hidden chain is required to run, test, or modify Stateframe. A reviewer can recompute every published integer from `bash scripts/test.sh` and the files in `config/` and `data/sample/`.
 
 The same assistants were used for wording in this disclosure. The running application does not call a model API.
 
@@ -44,7 +44,7 @@ No paid API, no authentication token, and no service whose disappearance changes
 
 # Datasets
 
-Every series below is public and is on the challenge data list, except the team-created legal screens and the screened transit counts, which are assumptions or compilations of public facts rather than a redistributed dataset. The code license does not relicense the data. Full vintages, cleaning, and the privacy rule are in `docs/DATA_PROVENANCE.md`.
+Every series below is public. All are on the challenge data list or its recommended national families except the WPRDC Allegheny assessment bins (a county open-data portal) and the team-created legal screens and screened transit counts, which are assumptions or compilations of public facts rather than a redistributed dataset. Not every series feeds an equation: `DATASET_USAGE` in `src/model/audit.py` (shown in the app's Judge audit and in every JSON/Markdown export) labels each one as a model input, validation or context only, or reference only. The code license does not relicense the data. Full vintages, cleaning, and the privacy rule are in `docs/DATA_PROVENANCE.md`.
 
 | Dataset | License or terms | Where it appears |
 | ------- | ---------------- | ---------------- |
@@ -82,6 +82,7 @@ Direct dependencies are pinned in `requirements.txt`. `tests/test_licenses.py` r
 | iniconfig (pytest) | MIT | Dev, transitive | Not imported by the app |
 | packaging (pytest) | Apache-2.0 or BSD | Dev, transitive | Not imported by the app |
 | Pygments (pytest 9) | BSD-2-Clause | Dev, transitive | Not imported by the app |
+| Playwright 1.57.0 | Apache-2.0 | Dev (browser tests and `scripts/build_pdfs.py`) | Pinned in `tests/browser/requirements.txt`; not imported by the app |
 
 The web client has no npm dependencies, no chart library, and no remote font. Python's standard library serves HTTP. There is no Flask, FastAPI, or copyleft package. pandas is not imported by the app; `requirements-dev.txt` pins it for the CSV test only, because NumPy's license expression includes CC0.
 

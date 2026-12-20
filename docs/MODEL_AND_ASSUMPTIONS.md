@@ -80,6 +80,8 @@ Annual adoption hazard is \(\min(0.06,\ 0.004 \times e^{1.2 \times \text{margin}
 
 Already-legal shares, central: Pennsylvania 0.15, Connecticut 0.67 (Public Act 21-29 with municipal opt-outs; band 0.32–0.75; the result is the residual gap), Wisconsin 0.10, Utah 0.35, Oregon 0.70, Hawaii 0.40, Arizona 0.25, Virginia 0.20, Tennessee 0.15, Rhode Island 0.30, New Hampshire 0.45 (RSA 674:72). These are assumptions with low/high bands, not a measurement of each ordinance.
 
+**Allegheny parcel cross-check (Pennsylvania lot screen).** Pennsylvania has no statewide lot-size file, so its 0.89 lot share is imputed. The one large observed sample is the WPRDC Allegheny County Property Assessments roll: 403,843 single-family and townhouse/rowhouse parcels, committed as aggregate lot-area bins in `data/sample/lab/allegheny_lots.json` (CC0, 2012 base-year assessed areas). With the engine's own bin interpolation, 0.690 of those parcels are at least 5,000 square feet and 0.517 are at least 7,500. `allegheny_lot_check` in `src/model/audit.py` reruns Pennsylvania with those shares in place of 0.89: statewide ADUs move from 30,213 to 23,436 and 17,542, the package from 46,219 to 39,338 and 33,354, and Allegheny's own ADUs from 2,894 to 2,245 and 1,680. Allegheny is more built-up than most of the state, so this is a lower-side sensitivity, not a replacement; the locked headline keeps the imputed share. The check appears in the Judge audit, the case study, and the exports.
+
 ## 6. Scenario 2 — missing middle
 
 Parcels now limited to one house may hold 2 to 6 units, up to 3 stories. The benchmark says setbacks and lot coverage do not further constrain that building, so lot size is not a second screen here.
@@ -114,7 +116,9 @@ Space cost is a surface stall (central $8,500) times the cost index, except in u
 
 ## 9. Scenario 5 — fees
 
-The challenge comparison case sets baseline fees at $50,000 per unit and cuts them by 50 percent, a $25,000 direct reduction. The cut applies to the baseline pipeline in every segment. The denominator of the percent cost change is hard cost plus soft cost plus mandated parking plus the $50,000 stack, so states are comparable even though the zoning pro formas use lower segment fees ($6,000 ADU, $15,000 single-family, $25,000 missing middle, $40,000 podium). The $50,000 figure is not a claim that any of these states charges $50,000 today. The reduction fraction slider runs from 25 percent to 75 percent. A zero cut is the neutral-policy identity, not a slider position.
+The published Screening fee scenario halves each segment's own fee assumption on the baseline pipeline: $15,000 single-family (`sf_fee_per_unit`), $25,000 for 2–4 unit buildings (`mm_fee_per_unit`), and $40,000 for 5+ (`tod_fee_per_unit`). The saving is 0.5 × the segment fee. The denominator of the percent cost change is that segment's own stack: hard cost plus soft cost plus mandated parking plus the segment fee (`segment_fee_savings` and `pipeline_increment` in `src/model/engine.py`). ADUs carry their own $6,000 fee. Homes created by a zoning reform carry the cut inside their own pro forma only when fees are in the package.
+
+The Handbook benchmark is different: a uniform $50,000 stack, cut by 50 percent, a $25,000 reduction on every home. The Small Homes Policy Lab uses exactly that (`fee_per_unit`, locked in `config/lab/assumptions.yaml`). Screening reports it beside the published number as the **$50k Handbook Benchmark Comparison** (`fee_benchmark` in `src/model/audit.py`, which calls `simulate_state(fee_basis="handbook")`). That rerun puts $50,000 in every segment of the same pipeline equation and leaves the zoning pro formas and the parking channel unchanged. In Pennsylvania the fee scenario is 1,524 completions on segment fees and 2,932 on the uniform stack; the package is 46,219 and 47,627. The locked headline uses the segment fees. Neither figure claims that any state charges these fees today. The reduction fraction slider runs from 25 percent to 75 percent. A zero cut is the neutral-policy identity, not a slider position.
 
 ## 10. Package, overlap, and the cross-check
 
@@ -127,6 +131,14 @@ The package applies the fee cut inside the zoning pro formas and lets missing-mi
 - The fee increment on the baseline pipeline is kept. Those projects were legal without the zoning reforms.
 
 Missing middle and transit then share one absorption cap. The five components sum to the package. Because the zoning pro formas get cheaper under the fee and parking pieces, the package can exceed the sum of the five reforms run alone. That is synergy inside a project, not the same parcel counted twice. The identity test checks the component sum. A separate test of the overlap rule, with packaged economics equal to standalone economics, checks that missing middle and parking fall when the walkshed is non-empty.
+
+**Who gets credit inside the package (exact Shapley split).** The component sum above credits shared lots by pathway, not by reform. To credit reforms fairly, `package_decomposition` in `src/model/engine.py` runs the package for all 2⁵ = 32 on/off combinations of the five reforms. Let \(v(S)\) be the package increment with set \(S\) switched on. Reform \(i\) receives
+
+\[
+\phi_i = \sum_{S \subseteq N \setminus \{i\}} \frac{|S|!\,(5-|S|-1)!}{5!}\,\bigl(v(S \cup \{i\}) - v(S)\bigr),
+\]
+
+its average marginal contribution over every order in which the package could be assembled. The five values add up to \(v(N) - v(\varnothing)\), and \(v(\varnothing) = 0\), so they add up to the package exactly; largest-remainder rounding keeps the integers summing to the rounded total. Pennsylvania: ADUs 30,448, missing middle 10,817, transit-oriented density 337, parking 1,723, fees 2,894, total 46,219. The API returns this as `package_split` on `POST /api/simulate`, and the app shows it under the package card and in the Judge audit.
 
 **Neutral policy.** Setting already-legal shares to 1, policy FAR equal to existing FAR, market parking equal to the minimum, the fee cut to 0, and the transit parking ratio equal to the urban minimum produces an increment of exactly 0 on permits and completions. Tested on Pennsylvania.
 
@@ -157,7 +169,7 @@ Illustrative anchors: Pennsylvania median value $240,500, rent $1,162, transit c
 
 ## 12. Uncertainty
 
-Sliders are the `ui: true` parameters plus the three legal shares. Each has a published low, central, and high. Overrides outside the band are clamped. The tornado sets one slider to low, then high, and records the swing in the selected outcome. The Monte Carlo draws every slider, plus the adoption and build lags, from a triangle (mode = central, support = the band) with seed 20261014. If a slider is overridden, that override becomes the mode of its triangle. The draw still varies between the published low and high. It is not frozen at the override. Config sets 250 draws for the CLI (`config/assumptions.yaml`). The web app uses 80. Omitting `draws` uses that default. Sending `draws: null`, a non-integer, or a value outside 20–400 returns HTTP 400 with `draws must be an integer from 20 to 400.` The cross-check endpoint uses 20–200 and the same rule. The UI cross-check uses 40. `src/model/crossval.py` defaults to 60. Repeating the seed repeats the percentiles. The band is a sensitivity statement about the published ranges. It is not a forecast interval from historical forecast errors. Sensitivity follows the open view: one reform when that reform is selected, and the active package when the package is selected.
+Sliders are the `ui: true` parameters plus the three legal shares. Each has a published low, central, and high. Overrides outside the band are clamped. The tornado sets one slider to low, then high, and records the swing in the selected outcome. The Monte Carlo draws every slider, plus the adoption and build lags, from a triangle (mode = central, support = the band) with seed 20261014. If a slider is overridden, that override becomes the mode of its triangle. The draw still varies between the published low and high. It is not frozen at the override. Config sets 250 draws (`config/assumptions.yaml`). The CLI, the headline band in the web app (`POST /api/audit`), the one-page brief, and the JSON and Markdown exports use those 250 draws; for the Pennsylvania package that band is 25,769–74,971 (p50 48,062), shown next to the 46,219 headline. The on-demand Sensitivity tab uses 80 draws for speed, which is also what `POST /api/sensitivity` uses when `draws` is omitted. Sending `draws: null`, a non-integer, or a value outside 20–400 returns HTTP 400 with `draws must be an integer from 20 to 400.` The cross-check endpoint uses 20–200 and the same rule. The UI cross-check uses 40. `src/model/crossval.py` defaults to 60. Repeating the seed repeats the percentiles. The band is a sensitivity statement about the published ranges. It is not a forecast interval from historical forecast errors. Sensitivity follows the open view: one reform when that reform is selected, and the active package when the package is selected.
 
 Parameters that move the package most, in the central case, are the ADU adoption hazard, the price shock, the construction-cost shock, and the missing-middle conversion cost. In Virginia and Hawaii the conversion-cost and price swings are the same order of magnitude as the central result. That is the model telling you the five-year total is a tail of feasible projects, not a count of zoned capacity.
 
@@ -171,7 +183,7 @@ Each scenario carries its own list in the app. The common limits:
 - It does not feed prices back to an equilibrium. The absorption cap is the only demand-side brake.
 - It does not know the rent an ADU achieves or whether the unit houses a family member instead of a tenant.
 - It does not treat station counts as a parcel-to-stop join. `tod_station_scale` is the honest knob.
-- It does not measure today's fee schedule. Scenario 5 is the $50,000 comparison case.
+- It does not measure today's fee schedule. Scenario 5 halves assumed segment fees; the $50,000 Handbook stack is reported beside it as a comparison.
 - Where a reform is already partly law, the result is the residual gap, not the effect of the earlier statute.
 
 A zero policy change produces a zero increment. Higher fee cuts, higher supply elasticity, higher prices, and a higher allowed FAR (when the absorption cap is not doing the work) raise the corresponding outcome. Those properties are tested in `tests/`.
@@ -183,3 +195,16 @@ Supply a state object and a list of counties with the keys in `REQUIRED_STATE_KE
 ## 15. Small Homes Policy Lab
 
 The Lab is a county-level comparison of small-home reforms in Pennsylvania (all 67 counties) with New Hampshire as a portability test. It is documented in [SMALL_HOMES_LAB.md](SMALL_HOMES_LAB.md) and configured in `config/lab/`. It resolves competing options lot by lot, keeps unknown zoning unknown, and reports ACS sampling error separately from the assumption envelope. The Lab envelope is 2,000 seeded triangular draws (`config/lab/assumptions.yaml`:17) and is precomputed; Vercel never runs it. The Lab and the core engine answer different questions and use different hosts and uptake assumptions, so their ADU totals differ; section 9 of the Lab method explains the gap. New Hampshire is the portability test (`docs/NH_PORTABILITY.md`). The four-page comparison is `docs/POLICY_SCENARIO_COMPARISON.md`.
+
+**Screening-to-Lab reconciliation, Pennsylvania.** Screening's package is 46,219; the Lab's is 13,285; the gap is 32,934. Nearly all of it is ADUs (30,213 versus 2,742). The parameters that differ, with their measured effect at published defaults (`reconciliation` in `src/model/audit.py`; the ADU steps come from `src/adu_fee_note.py`):
+
+| Driver | Screening | Lab | Effect in Pennsylvania |
+| ------ | --------- | --- | ---------------------- |
+| ADU fee | $6,000 per ADU (`adu_fee_per_unit`, assumed) | $50,000 Handbook stack on every home | Lab ADUs 2,742 at $50,000; 5,652 at $6,000 |
+| ADU valuation and lags | Homeowner yield: 4.5% cap rate, rent × 0.85, no operating share | Rental valuation, explicit adoption and build lags | Lab ADUs 14,392 with homeowner valuation, 22,481 without lags, against Screening's 30,213 |
+| Fee-shock basis | Half of segment fees ($15,000 / $25,000 / $40,000) | Half of the uniform $50,000 stack | Screening fee scenario 1,524 on segment fees; 2,932 on the $50,000 stack |
+| Supply elasticity | 0.80, assumed (band 0.35–1.60) | 1.75, Saiz 2010 metro mean, set through `pipeline_sigma` | The fee shock is linear in elasticity: at $50,000 and 1.75, Screening's fee scenario would be 6,414, against the Lab's 5,360 |
+| Absorption cap | Missing middle and TOD share a county merchant cap (`absorption_ratio` 0.75) | No merchant cap; five-year hazards pace delivery | Binds in Pennsylvania's package and trims 553 homes (uncapped 46,772); it narrows the gap rather than causing it |
+| Scope | Five reforms, including TOD | Four small-home benchmarks | Screening TOD adds 612 standalone |
+
+The remaining ADU difference after those steps (about 26 percent of Screening's ADUs) is county-level host and lot competition in the Lab versus the screening adoption hazard. The same table is in the app's Judge audit and in the Pennsylvania JSON and Markdown exports.

@@ -211,16 +211,36 @@ class App:
         with_decomposition = payload.get("with_decomposition", True)
         if not isinstance(with_decomposition, bool):
             raise AssumptionError("with_decomposition must be a boolean")
-        return simulate_state(
+        reforms = self._reforms(payload.get("reforms"))
+        result = simulate_state(
             self.fixtures,
             self.assumptions,
             state,
             overrides,
             parcel_mode=parcel_mode,
             resolution=resolution,
-            reform_weights=self._reforms(payload.get("reforms")),
+            reform_weights=reforms,
             with_decomposition=with_decomposition,
         )
+        if parcel_mode == "observed" and resolution == "county":
+            from src.model.audit import fee_benchmark, shapley_split
+
+            if with_decomposition:
+                result["package_split"] = shapley_split(result)
+            result["fee_benchmark"] = fee_benchmark(
+                self.fixtures, self.assumptions, state, overrides, reforms, result
+            )
+        return result
+
+    def audit(self, payload: dict[str, Any]) -> dict[str, Any]:
+        """Judge audit: p10-p90, Shapley split, $50k fee benchmark, Allegheny check, dataset usage."""
+        from src.model.audit import judge_audit
+
+        state = self._check_state(str(payload.get("state", "PA")))
+        overrides = payload.get("overrides") or {}
+        if not isinstance(overrides, dict):
+            raise AssumptionError("overrides must be an object.")
+        return judge_audit(self.fixtures, self.assumptions, state, overrides, self._reforms(payload.get("reforms")))
 
     def case_study(self, payload: dict[str, Any] | None = None) -> dict[str, Any]:
         payload = payload or {}
@@ -480,12 +500,23 @@ class App:
         note = ""
         if scenario:
             note = "This export uses the posted assumption overrides and reform mix, not the published defaults."
+        audit: dict[str, Any] | None = None
+        audit_md = ""
+        if fmt in {"json", "md"}:
+            from src.model.audit import audit_markdown, dataset_usage, dataset_usage_markdown, judge_audit
+
+            if state == "all":
+                audit = {"dataset_usage": dataset_usage()}
+                audit_md = dataset_usage_markdown(audit["dataset_usage"])
+            else:
+                audit = judge_audit(self.fixtures, self.assumptions, results[0]["state"], overrides, weights)
+                audit_md = audit_markdown(audit)
         if fmt == "csv":
             body, mime = to_csv(results), "text/csv; charset=utf-8"
         elif fmt == "md":
-            body, mime = to_markdown(results, note), "text/markdown; charset=utf-8"
+            body, mime = to_markdown(results, note, audit_md), "text/markdown; charset=utf-8"
         else:
-            body, mime = to_json(results, scenario), "application/json; charset=utf-8"
+            body, mime = to_json(results, scenario, audit), "application/json; charset=utf-8"
         return body.encode("utf-8"), mime, f"{stem}.{fmt if fmt != 'md' else 'md'}"
 
     def _check_state(self, state: str) -> str:
@@ -635,6 +666,8 @@ def make_handler(app: App):
                     self._json(200, app.geo_11states(raw_state), cache_control=ASSET_CACHE)
                 elif path == "/api/case-study":
                     self._json(200, app.case_study())
+                elif path == "/api/audit":
+                    self._json(200, app.audit({"state": query.get("state", ["PA"])[0]}))
                 elif path == "/api/lab/results":
                     self._json(200, app.lab_results(query.get("state", ["PA"])[0]), cache_control=ASSET_CACHE)
                 elif path == "/api/lab/geo":
@@ -694,6 +727,8 @@ def make_handler(app: App):
                     self._json(200, app.insights(payload))
                 elif parsed.path == "/api/takeaways":
                     self._json(200, app.takeaways(payload))
+                elif parsed.path == "/api/audit":
+                    self._json(200, app.audit(payload))
                 elif parsed.path == "/api/lab/recompute":
                     self._json(200, app.lab_recompute(payload))
                 elif parsed.path == "/api/lab/mix":

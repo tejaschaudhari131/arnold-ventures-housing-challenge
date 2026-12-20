@@ -215,7 +215,7 @@ const pendingNote = brief("?st=VA&on=adu", (url, body) => {
 });
 await settle();
 assert.equal(briefRequests.find(r => r.url === "/api/simulate").body.with_decomposition, false);
-assert.equal(briefRequests.find(r => r.url === "/api/sensitivity").body.draws, 80);
+assert.equal(briefRequests.find(r => r.url === "/api/sensitivity").body.draws, 250);
 assert.match(pendingNote("answer").innerHTML, /Calculating the likely range.*\+9.*Virginia/);
 assert.match(pendingNote("top-counties-body").innerHTML, /VA County/);
 assert.equal(pendingNote("print-brief").disabled, true);

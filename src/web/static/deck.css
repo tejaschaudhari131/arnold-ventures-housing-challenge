@@ -343,7 +343,8 @@
   .slide,
   .deck-single .slide[hidden] {
     display: flex !important;
-    min-height: 6.8in;
+    box-sizing: border-box;
+    min-height: 7.7in;
     box-shadow: none;
     margin: 0;
     break-after: page;

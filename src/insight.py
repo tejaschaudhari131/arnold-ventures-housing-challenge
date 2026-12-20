@@ -150,8 +150,11 @@ _REASONS = {
         "(config/lab/scenarios.yaml). The screen uses its own parking model."
     ),
     "fees": (
-        "Both halve a $50,000-per-home fee stack. The Lab also charges that stack on ADUs and 2-6 home "
-        "lots, so halving it unlocks more of them."
+        "The Lab halves the Handbook's uniform $50,000 stack and turns that saving into homes with a "
+        "Saiz-calibrated elasticity of 1.75; it also charges the stack on ADUs and 2-6 home lots, so halving it "
+        "unlocks more of them. The screen halves its segment fees ($15,000 / $25,000 / $40,000; "
+        "config/assumptions.yaml) at an assumed elasticity of 0.80. The $50k Handbook Benchmark Comparison in "
+        "the judge audit reruns the screen on the uniform stack."
     ),
     "package": (
         "The Lab package has no transit-oriented density and lets reforms compete for the same lot "

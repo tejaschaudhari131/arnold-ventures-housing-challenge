@@ -8,7 +8,7 @@ PlayHouse, an earlier Pittsburgh parcel explorer, is not a source for this case 
 
 ## 1. One county, then the state
 
-Pennsylvania is a tier-2 state in Stateframe. The public inputs are the American Community Survey, the Building Permits Survey, population estimates, the county gazetteer, and the FHFA house-price index. There is no statewide parcel extract, so lot size is imputed. Allegheny County (604,558 homes, observed) is the county this note walks. The other 66 counties use the same equations. The state total is their sum. The on-screen equation trace still opens on the largest county, which is Philadelphia, because that is where the most homes are. This walkthrough does not use a Pittsburgh parcel file.
+Pennsylvania is a tier-2 state in Stateframe. The public inputs are the American Community Survey, the Building Permits Survey, population estimates, the county gazetteer, and the FHFA house-price index. There is no statewide parcel extract, so lot size is imputed. Allegheny County (604,558 homes, observed) is the county this note walks. The other 66 counties use the same equations. The state total is their sum. The on-screen equation trace still opens on the largest county, which is Philadelphia, because that is where the most homes are. The published total uses no parcel file. Observed Allegheny lot sizes appear only in a side cross-check.
 
 Pennsylvania is tier 2 (observed classification in the benchmark). The legal screening note is an assumption: Zoning remains primarily municipal. Statewide ADU or middle-housing preemption is limited, so most single-family parcels are treated as not yet entitled to the benchmark reforms.
 
@@ -37,7 +37,7 @@ County permit segments are the 2023–2025 Building Permits Survey county files 
 
 ## 3. Assumed, because a parcel extract is not in the model
 
-The lot screen is 89 percent (assumed) in the central case. That number is an assumption: the midpoint of the Connecticut and Wisconsin screening shares, not a measurement of Allegheny lots. The model also assumes that about 15 percent of single-family lots already have the benchmark ADU right, because Pennsylvania has not preempted local zoning. The fee scenario uses a $50,000 stack and a 50 percent cut. Those are challenge comparability assumptions. Construction cost per square foot, the supply elasticity, and the feasibility hurdle are assumptions too. Move the lot-share slider to see only the ADU path change.
+The lot screen is 89 percent (assumed) in the central case. That number is an assumption: the midpoint of the Connecticut and Wisconsin screening shares, not a measurement of Allegheny lots. The model also assumes that about 15 percent of single-family lots already have the benchmark ADU right, because Pennsylvania has not preempted local zoning. The fee scenario halves segment fee assumptions ($15,000 single-family, $25,000 2–4 unit, $40,000 5+) and adds 1,524 completions statewide; on the Handbook's uniform $50,000 stack it would add 2,932. Those are comparability assumptions, not fee studies. Construction cost per square foot, the supply elasticity, and the feasibility hurdle are assumptions too. Move the lot-share slider to see only the ADU path change. A side check against 403,843 observed WPRDC Allegheny parcels finds 69 percent at least 5,000 sq ft, below the 89 percent imputation.
 
 | Figure | Central value | Tag | Why it is not a measurement |
 | ------ | ------------: | --- | --------------------------- |
@@ -47,16 +47,31 @@ The lot screen is 89 percent (assumed) in the central case. That number is an as
 | Geographically eligible share of the single-family stock | 100% | assumed | No urban-growth or sewer boundary is ingested for Pennsylvania. |
 | ADU hard cost | $250 per sq ft | assumed | National cost assumption, indexed by the state's permit valuation. |
 | ADU size | 800 sq ft | assumed | Benchmark size. |
-| Fee stack in the fee scenario | $50,000 | assumed | Challenge comparability case. Not Allegheny County's fee schedule. |
+| Fee in the fee scenario, by segment | $15,000 / $25,000 / $40,000 | assumed | Single-family / 2–4 unit / 5+ segment fees. Not Allegheny County's fee schedule. |
+| Handbook fee stack (side comparison) | $50,000 | assumed | Challenge comparability case, shown beside the published segment-fee result. |
 | Fee cut | 50% | assumed | The benchmark cut. |
 | Supply elasticity | 0.80 | assumed | Turns a cost saving into extra baseline permits. |
 | Feasibility hurdle | 0.00 | assumed | A site clears when residual margin exceeds this. Central is zero. |
 
 Lot-screen note from the engine: Imputed from the tier-1 screening share. This state has no lot-size extract in the model.
 
+Fee benchmark: the published fee scenario adds 1,524 Pennsylvania completions on segment fees. On the uniform $50,000 Handbook stack it would add 2,932, and the package would be 47,627 instead of 46,219. The published figures use the segment fees.
+
+### Observed parcel cross-check: Allegheny County lot sizes
+
+403,843 observed Allegheny single-family and townhouse/rowhouse parcels (WPRDC, CC0; 2012 base-year assessed lot areas). 69.0% are at least 5,000 sq ft and 51.7% are at least 7,500 sq ft, against the 89% share Pennsylvania imputes from Connecticut and Wisconsin. Allegheny contains Pittsburgh and is more built-up than most of Pennsylvania, so its lots are likely smaller than the state's; the statewide rerun is a lower-side sensitivity, not a replacement. The published headline keeps the imputed share.
+
+| Lot share used | Share | Allegheny ADUs | Pennsylvania ADUs | Pennsylvania package |
+| -------------- | ----: | -------------: | ----------------: | -------------------: |
+| Published (imputed) | 0.890 | 2,894 | 30,213 | 46,219 |
+| Allegheny parcels >= 5,000 sq ft | 0.690 | 2,245 | 23,436 | 39,338 |
+| Allegheny parcels >= 7,500 sq ft | 0.517 | 1,680 | 17,542 | 33,354 |
+
+Source: Western Pennsylvania Regional Data Center, Allegheny County Property Assessments, resource `65855e14-549e-4992-b5be-d629afc676fa` (CC0 1.0 (public domain dedication)), committed as aggregate bins in `data/sample/lab/allegheny_lots.json`. The engine's own bin interpolation (`share_at_least`) computes the shares.
+
 ## 4. Calculated county results
 
-Under current rules, Allegheny's rounded five-year baseline is 14,239 completions (calculated). On top of that, the standalone reforms add about 2,894 ADU completions (calculated), 255 missing-middle completions (calculated), 33 transit-oriented completions (calculated), 430 from parking reform (calculated), and 249 from the fee cut (calculated). The package, after overlap, is 4,081 net completions (calculated). Each of those reform figures is calculated. The prices and the stock underneath them are observed. The lot screen and the fee stack underneath them are assumed. Allegheny's margins are not sitting on the feasibility hurdle in the central case.
+Under current rules, Allegheny's rounded five-year baseline is 14,239 completions (calculated). On top of that, the standalone reforms add about 2,894 ADU completions (calculated), 255 missing-middle completions (calculated), 33 transit-oriented completions (calculated), 430 from parking reform (calculated), and 249 from the fee cut (calculated). The package, after overlap, is 4,081 net completions (calculated). Each of those reform figures is calculated. The prices and the stock underneath them are observed. The lot screen and the fee assumptions underneath them are assumed. Allegheny's margins are not sitting on the feasibility hurdle in the central case.
 
 Integer units use largest-remainder rounding. Tags on this table are calculated.
 
@@ -84,7 +99,7 @@ Counties sum to the rounded state total: true.
 
 ## 6. What is still missing
 
-A public lot-size extract for Pennsylvania would retag the lot screen from assumed to calculated-from-observed-bins, the way Connecticut and Wisconsin already work. It would not replace the ACS prices, the permit run-rate, or the rule that counties sum to the state. It would also not turn the $50,000 fee stack into a measurement. Until that extract is in the benchmark, completeness stays below the tier-1 states and this page is the incomplete-data case: the same equations, with the missing field labeled instead of invented.
+A public lot-size extract for Pennsylvania would retag the lot screen from assumed to calculated-from-observed-bins, the way Connecticut and Wisconsin already work. Allegheny's WPRDC bins show the size of that change: at the observed 69 percent share, Allegheny's ADUs move from 2,894 to 2,245, and applying that share statewide moves Pennsylvania's ADUs from 30,213 to 23,436 (package 46,219 to 39,338). Allegheny is more built-up than most of the state, so that is a lower-side sensitivity, not a replacement. An extract would not replace the ACS prices, the permit run-rate, or the rule that counties sum to the state. It would also not turn the fee assumptions into a measurement. Until a statewide extract is in the benchmark, completeness stays below the tier-1 states and this page is the incomplete-data case: the same equations, with the missing field labeled instead of invented.
 
 ## Provenance
 
@@ -94,4 +109,4 @@ A public lot-size extract for Pennsylvania would retag the lot screen from assum
 | assumed | A published assumption or an imputation. It is not a measurement for this place. |
 | calculated | Arithmetic in src/model/equations.py, using observed inputs and published assumptions. |
 
-Sources, all on the official data list: ACS 2019–2023 5-year summary file; Building Permits Survey annual county files, 2023–2025 (`BPS 2023-2025` for Pennsylvania; 2022–2024 for the nine screening-only states); Census population estimates NST-EST2024; Census 2024 county gazetteer; FHFA All-Transactions state house-price index. Licenses and vintages are in `docs/DATA_PROVENANCE.md`.
+Sources that feed the equations, all on the challenge's official data list: ACS 2019–2023 5-year summary file; Building Permits Survey annual county files, 2023–2025 (`BPS 2023-2025` for Pennsylvania; 2022–2024 for the nine screening-only states); Census 2024 county gazetteer. Context only, reported beside results but not used in an equation: Census population estimates NST-EST2024; FHFA All-Transactions state house-price index. Validation only: WPRDC Allegheny County Property Assessments lot-area bins (CC0), a county open-data portal that is not on the official state list; it drives the parcel cross-check above and the Lab's Allegheny host grid, not this published total. Pennsylvania's official portal, PASDA, publishes parcels for Erie County only, so no statewide lot-size file exists. Licenses and vintages are in `docs/DATA_PROVENANCE.md`.

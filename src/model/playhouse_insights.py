@@ -37,6 +37,22 @@ from src.model.provenance import LEGEND, stamp_tree
 
 AMI_BANDS: tuple[int, ...] = (30, 50, 60, 80, 100, 120)
 
+# How each Handbook dataset family enters Stateframe. Detail per dataset is in
+# src/model/audit.py DATASET_USAGE; this is the family-level summary shown in
+# the data hub and the deck.
+FAMILY_ROLES: dict[str, tuple[str, str]] = {
+    "acs_stock_prices": ("model_input", "Housing stock, tenure, prices, rents, income, pre-1940 share, transit commute."),
+    "census_bps": ("model_input", "Baseline permit run-rate and the pipeline the fee and parking shocks move."),
+    "land_cover_gazetteer": ("model_input", "Gazetteer land area sets county context; Hawaii's State Land Use urban share sets eligibility."),
+    "ntd_ntad_transit": ("model_input", "The screened major-stop inventory sizes TOD walksheds. NTAD stop counts are context only."),
+    "acs_usps_vacancy": ("validation", "Vacancy context card. Not an equation input."),
+    "fhfa_hpi": ("validation", "Price change since 2020, reported beside results. Not an equation input."),
+    "bls_construction": ("validation", "Workforce and materials-cost context. Does not move the headline."),
+    "building_footprints": ("validation", "Footprints-per-home context. No geometry is redistributed."),
+    "hud_fmr_ami": ("validation", "Rent cross-check and AMI breakeven screen. Lab results do not change without it."),
+    "state_gis_portals": ("reference", "Catalogued record counts only. The CT, WI, UT, and HI parcel extracts that do feed the lot screen are tracked in tier1_benchmarks.json."),
+}
+
 # Assumed floorplate / circulation hard-cost efficiency from allowing a single
 # pressurized/sprinklered stairway on 3–6 story point-access blocks (<=4 homes
 # per floor), reducing non-rentable double-loaded corridor & second-egress core.
@@ -178,7 +194,12 @@ def _extended_completeness(state: dict[str, Any], off_state: dict[str, Any]) -> 
 
 
 def official_sources_catalog(fixtures: dict[str, Any]) -> dict[str, Any]:
-    """Return the complete 11-state + 10-family official dataset catalog with provenance tags."""
+    """Return the complete 11-state + 10-family official dataset catalog with provenance tags.
+
+    Each family carries ``model_role``: ``model_input`` feeds an equation behind
+    a published number, ``validation`` checks or explains a number without
+    moving it, and ``reference`` is catalogued only.
+    """
     doc = _cached_official_doc(str(OFFICIAL_SOURCES_PATH))
     transit_doc = load_json(TRANSIT_PATH)
     states_list: list[dict[str, Any]] = []
@@ -255,6 +276,8 @@ def official_sources_catalog(fixtures: dict[str, Any]) -> dict[str, Any]:
                 "vintage": fam["vintage"],
                 "status": fam["status"],
                 "license": fam["license"],
+                "model_role": FAMILY_ROLES.get(fam["id"], ("reference", ""))[0],
+                "model_role_note": FAMILY_ROLES.get(fam["id"], ("reference", ""))[1],
             }
             for fam in doc["handbook_families"]
         ],
@@ -271,6 +294,15 @@ def official_sources_catalog(fixtures: dict[str, Any]) -> dict[str, Any]:
             "kind": "calculated",
             "states_covered": len(states_list),
             "handbook_families_integrated": len(doc["handbook_families"]),
+            "families_feeding_model": sum(
+                1 for fam in doc["handbook_families"] if FAMILY_ROLES.get(fam["id"], ("reference",))[0] == "model_input"
+            ),
+            "families_validation": sum(
+                1 for fam in doc["handbook_families"] if FAMILY_ROLES.get(fam["id"], ("reference",))[0] == "validation"
+            ),
+            "families_reference": sum(
+                1 for fam in doc["handbook_families"] if FAMILY_ROLES.get(fam["id"], ("reference",))[0] == "reference"
+            ),
             "total_gis_records_observed": total_gis_records,
             "total_ntad_transit_stops": total_ntad,
             "total_bls_construction_jobs_thousands": round(total_bls_jobs, 1),

@@ -108,14 +108,20 @@ def to_csv(results: list[dict[str, Any]]) -> str:
     return buffer.getvalue()
 
 
-def to_json(results: list[dict[str, Any]], scenario: dict[str, Any] | None = None) -> str:
+def to_json(
+    results: list[dict[str, Any]],
+    scenario: dict[str, Any] | None = None,
+    audit: dict[str, Any] | None = None,
+) -> str:
     payload: dict[str, Any] = {"provenance_legend": LEGEND, "results": results}
     if scenario:
         payload["scenario"] = scenario
+    if audit:
+        payload["judge_audit"] = audit
     return json.dumps(payload, indent=2)
 
 
-def to_markdown(results: list[dict[str, Any]], note: str = "") -> str:
+def to_markdown(results: list[dict[str, Any]], note: str = "", audit_md: str = "") -> str:
     """A policymaker table: baseline completions and net new completions by scenario."""
     lines = [
         "| State | Tier | Permit data | Baseline completions | ADUs | Missing middle | TOD | Parking | Fees | Package |",
@@ -164,6 +170,9 @@ def to_markdown(results: list[dict[str, Any]], note: str = "") -> str:
     lines.append("Allowed tags: " + ", ".join(TAGS) + ".")
     if note:
         lines.append(note)
+    if audit_md:
+        lines.append("")
+        lines.append(audit_md.rstrip("\n"))
     return "\n".join(lines) + "\n"
 
 

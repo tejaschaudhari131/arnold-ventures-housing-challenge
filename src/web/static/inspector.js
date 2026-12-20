@@ -284,6 +284,22 @@
         formula: "Run with and without parcel data. Band width = p90 − p10; percentage error = 100 × (alternative − full) / full."
       };
     }
+    if (p.indexOf("package_split.") === 0) {
+      return {
+        code: "src/model/engine.py · package_decomposition → src/model/audit.py · shapley_split",
+        data: "POST /api/simulate · package_split",
+        assumption: "config/assumptions.yaml · same inputs as the headline run",
+        formula: "Average marginal contribution of each reform over all 32 on/off combinations; integers by largest remainder so they add to the rounded package."
+      };
+    }
+    if (p.indexOf("fee_benchmark.") === 0) {
+      return {
+        code: "src/model/engine.py · simulate_state(fee_basis=\"handbook\") via src/model/audit.py · fee_benchmark",
+        data: "POST /api/simulate · fee_benchmark",
+        assumption: "config/assumptions.yaml · fee_challenge_baseline ($50,000) × fee_reduction_fraction in every segment; side check only",
+        formula: "Baseline permits × elasticity × (uniform stack × cut / non-land cost). The published headline halves segment fees instead."
+      };
+    }
     return {
       code: "No specific equation linked",
       data: "Detailed lineage is not available for this field."

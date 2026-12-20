@@ -142,7 +142,7 @@ CANNOT = {
         "Where the market ratio is already below a weak mandate, or the mandate is already near what buyers demand, the scenario correctly produces little.",
     ],
     "fees": [
-        "The $50,000 fee stack is the challenge's comparability assumption. It is not a measurement of what each state charges today. Real fees vary widely, and the scenario will misstate a state whose fees are already far from $50,000.",
+        "The fee scenario halves segment fee assumptions ($15,000 single-family, $25,000 2–4 unit, $40,000 5+). The Handbook's uniform $50,000 stack is reported beside it as the $50k Handbook Benchmark Comparison. Neither is a measurement of what each state charges today. Real fees vary widely, and the scenario will misstate a state whose fees are far from these assumptions.",
         "It applies the cost shock to the baseline pipeline only. It does not redesign zoning. Projects that are illegal under current zoning do not appear here; they appear in the zoning scenarios.",
         "It cannot say who captures the $25,000: a lower price, a higher land bid, or a developer margin. The elasticity splits that dollar into extra units. The rest is incidence, which this model does not solve.",
     ],
@@ -456,6 +456,8 @@ def evaluate_county(
     tod_completions = tod_net * params["completion_ratio_mf"]
 
     # --- Parking and fees on the baseline pipeline --------------------------
+    handbook_fee_basis = float(params.get("_fee_basis_handbook", 0.0)) > 0.0
+
     def pipeline_increment(segment: str, hard_per_unit: float, unit_sqft: float, constrained: float, segment_fee: float) -> dict[str, float]:
         base_permits = baseline["permits"][segment]
         soft_cost = hard_per_unit * params["soft_cost_share"]
@@ -463,10 +465,16 @@ def evaluate_county(
         cost_base = hard_per_unit + soft_cost + mandated_parking + segment_fee
         spaces_saved = p_min - p_mkt
         parking_savings = spaces_saved * space
-        fee_savings = segment_fee_savings(segment_fee, params)
         # The denominator is this segment's own cost stack. Newly feasible
         # projects are already inside the elasticity, so they are not added again.
         fee_cost_base = cost_base
+        fee_stack = segment_fee
+        if handbook_fee_basis:
+            # Side comparison only: every segment carries the uniform Handbook
+            # stack in the fee shock. Parking keeps the segment cost base.
+            fee_stack = float(params["fee_challenge_baseline"])
+            fee_cost_base = hard_per_unit + soft_cost + mandated_parking + fee_stack
+        fee_savings = segment_fee_savings(fee_stack, params)
         park_units = elasticity_increment(base_permits, parking_savings, cost_base, params["supply_elasticity"])
         park_units += base_permits * parking_yield_fraction(
             spaces_saved, params["parking_sqft_per_space"], unit_sqft, p_mkt, constrained
@@ -1129,6 +1137,8 @@ def simulate_state(
     reform_weights: dict[str, Any] | None = None,
     include_build_lags: bool = True,
     with_decomposition: bool = False,
+    fee_basis: str = "segment",
+    lot_share_override: float | None = None,
 ) -> dict[str, Any]:
     """Run baseline and all five reforms plus the package for one state.
 
@@ -1136,11 +1146,21 @@ def simulate_state(
     build lags do not. Production calls leave it on.
     ``with_decomposition=True`` adds ordered and Shapley shares for the package.
 
+    ``fee_basis="handbook"`` is the side comparison in ``src/model/audit.py``:
+    the baseline-pipeline fee shock uses the uniform $50,000 Handbook stack
+    in every segment instead of the segment fees. Published results use
+    ``"segment"``.
+    ``lot_share_override`` replaces the ADU lot screen with an externally
+    measured share (the Allegheny parcel cross-check). Published results
+    leave it ``None``.
+
     ``parcel_mode="imputed"`` hides lot-size extracts and, where a tier-1 land
     use wall was measured, pretends that wall was never observed.
     ``resolution="state"`` collapses counties to one screen at the state median.
     ``neutral=True`` is the identity check: no incremental reform.
     """
+    if fee_basis not in {"segment", "handbook"}:
+        raise ValueError("fee_basis must be segment or handbook")
     permit_vintage = ensure_permit_vintage(fixtures, state_code)
     state = fixtures["states"][state_code]
     params = assumptions.resolve(state_code, overrides)
@@ -1167,7 +1187,13 @@ def simulate_state(
         )
     params = dict(params)
     params["_include_build_lags"] = 1.0 if include_build_lags else 0.0
+    if fee_basis == "handbook":
+        params["_fee_basis_handbook"] = 1.0
     lot_share, lot_note, lot_tag = lot_feasibility(state, params, parcel_mode)
+    if lot_share_override is not None:
+        lot_share = min(1.0, max(0.0, float(lot_share_override)))
+        lot_note = "Side check: lot screen replaced by an externally measured parcel share."
+        lot_tag = "calculated"
     if geography_note:
         lot_note = lot_note + " " + geography_note
     indexes = {

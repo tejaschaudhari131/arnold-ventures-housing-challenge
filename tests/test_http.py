@@ -137,6 +137,8 @@ def test_pages_name_the_team_and_simulate_pennsylvania():
         code, brief = _post(base, "/api/simulate", {"state": "PA", "with_decomposition": False})
         assert code == 200
         assert result.pop("decomposition")
+        # The Shapley split is derived from the decomposition, so it goes with it.
+        assert result.pop("package_split")["sum_of_homes"] == round(result["scenarios"]["combined"]["incremental_completions"])
         assert brief == result
         with pytest.raises(HTTPError) as exc_info:
             _post(base, "/api/simulate", {"state": "PA", "with_decomposition": "false"})

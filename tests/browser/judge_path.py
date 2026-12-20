@@ -188,6 +188,49 @@ def test_studio_county_to_lab_and_impact_note(
     check_lab_package(page.locator("#answer"), central, low, high)
 
 
+def test_judge_audit_band_split_fee_benchmark_and_parcel_check(page: Page):
+    page.goto("/?st=PA")
+    hero = page.locator("#headline .range-hero")
+    # The published 250-draw band sits next to the locked headline.
+    expect(hero).to_contain_text("25,769")
+    expect(hero).to_contain_text("74,971")
+    expect(hero).to_contain_text("250")
+    package_card = page.locator("#cards .is-package-card .split-mini")
+    expect(package_card).to_contain_text("Shapley")
+    expect(page.locator("#cards .fee-benchmark-mini")).to_contain_text("2,932")
+
+    page.locator('[data-depth-btn="audit"]').click()
+    page.locator("#tab-compare").click()
+    audit = page.locator("#judge-audit")
+    expect(audit.locator("#audit-uncertainty")).to_contain_text("25,769")
+    shapley = audit.locator("#audit-shapley")
+    expect(shapley).to_contain_text("32")
+    expect(shapley.locator('[data-bind="package_split.sum_of_homes"]')).to_have_text(re.compile(r"^46,219"))
+    expect(shapley).to_contain_text("30,448")
+    fee = audit.locator("#audit-fee-benchmark")
+    expect(fee).to_contain_text("$50k Handbook Benchmark Comparison")
+    expect(fee).to_contain_text("1,524")
+    expect(fee).to_contain_text("2,932")
+    lots = audit.locator("#audit-allegheny")
+    expect(lots).to_contain_text("403,843")
+    expect(lots).to_contain_text("0.690")
+    expect(lots).to_contain_text("23,436")
+    expect(audit.locator("#audit-reconcile")).to_contain_text("13,285")
+    datasets = audit.locator("#audit-datasets")
+    expect(datasets).to_contain_text("Feeds model equations")
+    expect(datasets).to_contain_text("Reference only")
+    expect(datasets).to_contain_text("Erie County only")
+
+    with page.expect_download() as pending:
+        page.locator("#export-json").click()
+    exported = json.loads(pending.value.path().read_text(encoding="utf-8-sig"))["judge_audit"]
+    assert round(exported["uncertainty"]["p10"]) == 25769
+    assert exported["shapley"]["sum_of_homes"] == 46219
+    assert round(exported["fee_benchmark"]["fees"]["handbook"]) == 2932
+    assert exported["allegheny_lot_check"]["parcels"] == 403843
+    assert {row["role"] for row in exported["dataset_usage"]["rows"]} == {"model_input", "validation", "reference"}
+
+
 def test_all_states_link_and_plain_takeaways(page: Page):
     page.goto("/?st=ALL")
     expect(page.locator("#studio-state-select")).to_have_value("ALL")
