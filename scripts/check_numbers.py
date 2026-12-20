@@ -6,12 +6,19 @@ from __future__ import annotations
 
 import argparse
 import json
+import sys
 from math import floor
+from pathlib import Path
 
-from src.bundle import load_bundle
-from src.lab.config import CACHE_DIR
-from src.lab.results import fingerprint, sample_path
-from src.model.engine import simulate_state
+ROOT = Path(__file__).resolve().parents[1]
+if str(ROOT) not in sys.path:
+    # Lets `python scripts/check_numbers.py` run from a clean shell without PYTHONPATH.
+    sys.path.insert(0, str(ROOT))
+
+from src.bundle import load_bundle  # noqa: E402
+from src.lab.config import CACHE_DIR  # noqa: E402
+from src.lab.results import fingerprint, sample_path  # noqa: E402
+from src.model.engine import simulate_state  # noqa: E402
 
 LAB_LOCKS = {
     "PA": (13285, 6313, 17512, "ff74d3855bef642e"),

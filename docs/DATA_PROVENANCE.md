@@ -44,7 +44,7 @@ National Transit Database SODA endpoints returned HTTP 404 during this build. Th
 
 **Transit counts (rail / BRT / frequent-bus miles / overlap).** Pennsylvania 290 / 24 / 70 / 0.42. Connecticut 52 / 11 / 18 / 0.28. Wisconsin 18 / 19 / 12 / 0.20. Utah 72 / 8 / 22 / 0.30. Oregon 100 / 8 / 40 / 0.38. Hawaii 9 / 0 / 15 / 0.15. Arizona 56 / 6 / 25 / 0.25. Virginia 56 / 10 / 30 / 0.33. Tennessee 18 / 6 / 14 / 0.12. Rhode Island 3 / 6 / 10 / 0.10. New Hampshire 0 / 0 / 4 / 0.05.
 
-**Pennsylvania tier-2 note.** All 67 counties have ACS prices and reconciled permits. That is the county calibration. No embedded parcel measurement is included for Allegheny, Philadelphia, or Montgomery. A later adapter can point at PASDA and must pass `assert_no_pii`. Completeness stays at 0.70 until that extract exists.
+**Pennsylvania tier-2 note.** All 67 counties have ACS prices and reconciled permits. That is the county calibration. No embedded parcel measurement feeds the published Screening total for Allegheny, Philadelphia, or Montgomery. The WPRDC Allegheny lot-area bins (403,843 parcels, `data/sample/lab/allegheny_lots.json`) feed the Lab's Allegheny host grid and, in Screening, only a validation check (`allegheny_lot_check` in `src/model/audit.py`): 0.690 of those parcels are at least 5,000 sq ft and 0.517 at least 7,500, against the imputed 0.89. PASDA's public parcel layer covers Erie County only. A later adapter can point at a statewide extract and must pass `assert_no_pii`. Completeness stays at 0.70 until that extract exists.
 
 # Known Limitations
 

@@ -2325,3 +2325,37 @@ details.takeaway-src > summary:focus-visible { outline: 3px solid var(--navy); o
 
 /* Briefing view keeps code paths and tier labels for the Audit view. */
 [data-depth="briefing"] .audit-only { display: none; }
+
+/* Judge audit: Shapley split, $50k fee benchmark, Allegheny parcel check, dataset usage */
+.judge-audit { margin-top: 1.25rem; border-top: 1px solid var(--line); padding-top: 0.75rem; }
+.judge-audit .audit-block { margin: 1rem 0 1.25rem; }
+.judge-audit h3 { font-size: 1.02rem; margin: 0 0 0.4rem; color: var(--navy-ink); }
+.judge-audit h4 { font-size: 0.92rem; margin: 0.4rem 0; }
+.audit-table { border-collapse: collapse; width: 100%; font-size: 0.9rem; }
+.audit-table caption { text-align: left; color: var(--muted); font-size: 0.82rem; padding: 0 0 0.35rem; }
+.audit-table th, .audit-table td { border-bottom: 1px solid var(--line); padding: 0.35rem 0.5rem; text-align: right; vertical-align: top; }
+.audit-table th[scope="row"], .audit-table thead th:first-child { text-align: left; }
+#audit-reconcile .audit-table td { text-align: left; }
+.split-bar { display: flex; height: 14px; border-radius: 7px; overflow: hidden; background: var(--surface-tint); margin: 0.35rem 0; }
+.split-seg { display: block; height: 100%; min-width: 2px; }
+.split-legend { font-size: 0.8rem; color: var(--muted); margin: 0.2rem 0 0; display: flex; flex-wrap: wrap; gap: 0.25rem 0.75rem; }
+.split-key i { display: inline-block; width: 0.7rem; height: 0.7rem; border-radius: 2px; margin-right: 0.3rem; vertical-align: -1px; }
+.split-title { font-size: 0.8rem; font-weight: 600; margin: 0.5rem 0 0; color: var(--ink); }
+.fee-benchmark-mini { font-size: 0.85rem; margin: 0.5rem 0 0; color: var(--ink); }
+.usage-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 0.75rem; }
+.usage-group { border: 1px solid var(--line); border-radius: var(--radius-sm); padding: 0.5rem 0.75rem; background: var(--surface); font-size: 0.86rem; }
+.usage-group ul { margin: 0.25rem 0 0; padding-left: 1.1rem; }
+.usage-group li { margin: 0.25rem 0; }
+.usage-model_input { border-left: 4px solid var(--green); }
+.usage-validation { border-left: 4px solid var(--sun); }
+.usage-reference { border-left: 4px solid var(--muted); }
+.data-gap { color: var(--amber); list-style: square; }
+.role-pill { display: inline-block; font-size: 0.75rem; font-weight: 600; border-radius: 999px; padding: 0 0.5rem; margin-right: 0.25rem; border: 1px solid var(--line); }
+.role-model_input { background: var(--green-soft); color: var(--green); }
+.role-validation { background: #fcf3e3; color: #73420d; }
+.role-reference { background: var(--surface-tint); color: var(--muted); }
+.case-lot-check { margin: 0.75rem 0; font-size: 0.9rem; }
+#audit-reconcile .audit-table { table-layout: fixed; }
+#audit-reconcile .audit-table th, #audit-reconcile .audit-table td { white-space: normal; overflow-wrap: anywhere; }
+#audit-reconcile .audit-table th[scope="row"], #audit-reconcile .audit-table thead th:first-child { width: 16%; }
+#audit-reconcile .audit-table thead th { text-align: left; }

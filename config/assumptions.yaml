@@ -6,7 +6,10 @@
 #
 # Challenge-fixed choices (not free parameters):
 #   horizon_years = 5
-#   fee scenario baseline = $50,000 per unit, reduced by 50%
+#   fee scenario = a 50% cut. Published Screening results halve the segment
+#   fees below (sf_fee_per_unit, mm_fee_per_unit, tod_fee_per_unit). The
+#   Handbook's uniform $50,000 stack (fee_challenge_baseline) is reported as a
+#   side comparison by src/model/audit.py fee_benchmark. The Lab uses $50,000.
 
 horizon_years: 5
 monte_carlo_draws: 250
@@ -519,7 +522,7 @@ parameters:
     group: Missing middle
     label: Fee per missing-middle unit
     unit: usd
-    help: "Current fee assumption inside the missing-middle pro forma. The high band equals the challenge's $50,000 comparability stack. Scenario 5 always uses $50,000, separate from this knob."
+    help: "Current fee assumption inside the missing-middle pro forma, and the 2-4 unit fee that Scenario 5 halves on the baseline pipeline. The high band equals the challenge's $50,000 comparability stack, which is also shown as a side comparison."
 
   mm_demolition_cost:
     low: 12000
@@ -659,7 +662,7 @@ parameters:
     group: TOD
     label: Fee per TOD unit
     unit: usd
-    help: "Current fee inside the TOD pro forma. High band matches the challenge $50,000 stack."
+    help: "Current fee inside the TOD pro forma, and the 5+ unit fee that Scenario 5 halves on the baseline pipeline. High band matches the challenge $50,000 stack."
 
   tod_transit_premium:
     low: 0.04
@@ -879,7 +882,7 @@ parameters:
     group: Fees
     label: Challenge fee stack
     unit: usd
-    help: "Fixed by the challenge at $50,000 per unit across planning, environmental review, building, and impact fees."
+    help: "The Handbook's $50,000 per unit across planning, environmental review, building, and impact fees. Used by the $50k Handbook Benchmark Comparison, not by the published Screening fee scenario, which halves segment fees."
 
   fee_reduction_fraction:
     low: 0.25
@@ -889,7 +892,7 @@ parameters:
     group: Fees
     label: Fee reduction
     unit: share
-    help: "Scenario 5 central case is a 50 percent cut, from $50,000 to $25,000. The slider is the sensitivity around that benchmark."
+    help: "Scenario 5 central case is a 50 percent cut of each segment's fee. The Lab and the $50k Handbook Benchmark Comparison apply the same cut to $50,000. The slider is the sensitivity around that benchmark."
 
   sf_fee_per_unit:
     low: 8000
@@ -899,7 +902,7 @@ parameters:
     group: Fees
     label: Current single-family fee used in cost base
     unit: usd
-    help: "Used only to size the baseline single-family cost stack for the elasticity denominator. Scenario 5 still shocks the challenge $50,000 stack, not this number."
+    help: "Single-family fee in the baseline cost stack. Scenario 5 halves this fee on single-family pipeline permits; the uniform $50,000 stack is a side comparison only."
 
   price_shock:
     low: 0.80

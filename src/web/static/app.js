@@ -44,6 +44,7 @@
   var heroBand = null;
   var heroBandLoading = false;
   var bandRequestId = 0;
+  var auditDoc = null;
   var caseStudy = null;
   var caseStep = 0;
   var timer = null;
@@ -92,6 +93,7 @@
   var activeBillBanner = document.getElementById("active-bill-banner");
   var stateNotice = document.getElementById("state-notice");
   var takeawaysEl = document.getElementById("takeaways");
+  var auditMount = document.getElementById("judge-audit");
 
   function readSettings(q, bill) {
     var enabled = (q.get("on") || "").split(",").map(function (id) {
@@ -873,7 +875,7 @@
         bound("monte_carlo.combined.p90", integer(heroBand.p90)) +
         ' extra homes <span class="range-kicker">(10th–90th percentile · ' + bound("monte_carlo.combined.draws", integer(heroBand.draws)) + " draws)</span></p>"
       : '<p class="range-hero is-loading">' +
-        (heroBandLoading ? "Sampling 80-draw assumption band…" : "Likely range unavailable") + "</p>";
+        (heroBandLoading ? "Sampling the published 250-draw assumption band…" : "Likely range unavailable") + "</p>";
     var funnelNote = window.StateframeFrame ? window.StateframeFrame.FUNNEL_UNAVAILABLE : "";
     headline.innerHTML =
       '<div class="hero-summary">' +
@@ -896,7 +898,8 @@
       card(
         "Package, net new",
         scenarioNumber("combined", "incremental_completions"),
-        signedPercent(lift) + " vs. baseline · Overlap removed."
+        (hasRange ? "Likely " + integer(heroBand.p10) + "–" + integer(heroBand.p90) + " (p10–p90) · " : "") +
+          signedPercent(lift) + " vs. baseline · Overlap removed."
       ) +
       card(
         "Walkshed",
@@ -989,6 +992,21 @@
         "<div><div class='k'>After</div><div class='v'>" + scenarioNumber(id, "completions_5yr") + "</div></div>" +
         "<div><div class='k'>Net new</div><div class='v net-highlight'>" + scenarioNumber(id, "incremental_completions") + "</div></div>";
       article.appendChild(grid);
+      if (id === "combined" && result.package_split) {
+        var splitEl = document.createElement("div");
+        splitEl.className = "split-mini";
+        splitEl.innerHTML = splitBarHtml(result.package_split, true);
+        article.appendChild(splitEl);
+      }
+      if (id === "fees" && result.fee_benchmark) {
+        var fb = result.fee_benchmark;
+        var feeEl = document.createElement("p");
+        feeEl.className = "fee-benchmark-mini";
+        feeEl.innerHTML = "<strong>" + escapeHtml(fb.label) + ":</strong> " +
+          tagged(fb.fees.handbook, "calculated", integer, "fee_benchmark.fees.handbook") +
+          " if every segment carried the uniform $" + integer(fb.handbook_fee) + " stack (published figure halves segment fees).";
+        article.appendChild(feeEl);
+      }
       titleBtn.setAttribute("aria-pressed", id === scenarioId ? "true" : "false");
       function choose() { selectScenario(id); }
       titleBtn.addEventListener("click", function (event) {
@@ -1048,6 +1066,15 @@
         ", parking " + tagged(c.combined_parking, "calculated", integer, "components.combined_parking") +
         ", fees " + tagged(c.combined_fees, "calculated", integer, "components.combined_fees") +
         ". Those five parts add to the package total. Fee and parking savings inside the zoning pro formas can make the package larger than the sum of the five reforms run alone.</p>";
+      if (result.package_split) {
+        extra += "<p><strong>Interaction-adjusted credit</strong> (exact Shapley over all " +
+          escapeHtml(result.package_split.combinations) + " on/off combinations): " +
+          result.package_split.rows.map(function (row, index) {
+            return escapeHtml(row.label) + " " + tagged(row.homes, "calculated", integer, "package_split.rows." + index + ".homes");
+          }).join(", ") + ". These add to " +
+          tagged(result.package_split.sum_of_homes, "calculated", integer, "package_split.sum_of_homes") +
+          ", the rounded package.</p>";
+      }
       var standaloneCap = result.scenarios.missing_middle.capacity_completions;
       if (c.combined_mm > standaloneCap) {
         extra += "<p>Package missing middle (" + tagged(c.combined_mm, "calculated", integer, "components.combined_mm") +
@@ -1072,6 +1099,136 @@
     drivers.className = "callout" + (chosen.cap_binding || chosen.close_call ? " warn" : "");
     drivers.innerHTML = "<strong>" + escapeHtml(chosen.label) + "</strong><ul>" + parts + "</ul>" + extra;
     renderPackageNote();
+    renderJudgeAudit();
+  }
+
+  var SPLIT_COLORS = { adu: "#1d3557", missing_middle: "#2a9d8f", tod: "#e9c46a", parking: "#f4a261", fees: "#e76f51" };
+
+  function splitBarHtml(split, compact) {
+    var total = Number(split.total) || 0;
+    var bar = split.rows.map(function (row) {
+      var pct = total > 0 ? Math.max(0, 100 * Number(row.shapley) / total) : 0;
+      return '<span class="split-seg" style="width:' + pct.toFixed(2) + "%;background:" + (SPLIT_COLORS[row.reform] || "#888") +
+        '" title="' + escapeHtml(row.label + ": " + integer(row.homes) + " homes (" + pct.toFixed(1) + "%)") + '"></span>';
+    }).join("");
+    var legend = split.rows.map(function (row) {
+      var pct = total > 0 ? Math.round(100 * Number(row.shapley) / total) : 0;
+      return '<span class="split-key"><i style="background:' + (SPLIT_COLORS[row.reform] || "#888") + '"></i>' +
+        escapeHtml(row.label) + " " + pct + "%</span>";
+    }).join(" ");
+    return (compact ? '<p class="split-title">Credit by reform (Shapley, ' + escapeHtml(split.combinations) + " combinations)</p>" : "") +
+      '<div class="split-bar" role="img" aria-label="Package split by reform">' + bar + "</div>" +
+      '<p class="split-legend">' + legend + "</p>";
+  }
+
+  function auditRow(cells, header) {
+    return "<tr>" + cells.map(function (cell, index) {
+      if (header) return '<th scope="col">' + cell + "</th>";
+      if (index === 0) return '<th scope="row">' + cell + "</th>";
+      return "<td>" + cell + "</td>";
+    }).join("") + "</tr>";
+  }
+
+  function auditTable(caption, head, rows) {
+    return '<div class="table-scroll"><table class="audit-table"><caption>' + caption + "</caption><thead>" +
+      auditRow(head, true) + "</thead><tbody>" + rows.map(function (cells) { return auditRow(cells, false); }).join("") +
+      "</tbody></table></div>";
+  }
+
+  function renderJudgeAudit() {
+    if (!auditMount) return;
+    if (!result) {
+      auditMount.innerHTML = "";
+      return;
+    }
+    var html = '<div class="panel-head"><h2>Judge audit</h2></div>' +
+      '<p class="help">Side checks a reviewer can verify. None of them changes the headline. JSON and Markdown exports include every block below. Verify the locked numbers in under a minute with <code>python scripts/check_numbers.py</code> and <code>python -m src.lab.check</code>.</p>';
+
+    var bandHtml;
+    if (heroBand && isFinite(Number(heroBand.p10))) {
+      bandHtml = "<p>Package " + scenarioNumber("combined", "incremental_completions") + " extra homes; likely " +
+        tagged(heroBand.p10, "calculated", integer, "monte_carlo.combined.p10") + "–" +
+        tagged(heroBand.p90, "calculated", integer, "monte_carlo.combined.p90") + " (10th–90th percentile of " +
+        tagged(heroBand.draws, "assumed", integer, "monte_carlo.combined.draws") + " seeded draws, seed " +
+        escapeHtml(heroBand.seed) + "). The band is a sensitivity statement about the published assumption ranges, not a forecast interval.</p>";
+    } else {
+      bandHtml = '<p class="help">' + (heroBandLoading ? "Sampling the published 250-draw band…" : "Band unavailable.") + "</p>";
+    }
+    html += '<section class="audit-block" id="audit-uncertainty"><h3>1. Uncertainty (p10–p90)</h3>' + bandHtml + "</section>";
+
+    var split = result.package_split;
+    if (split) {
+      var rows = split.rows.map(function (row, index) {
+        return [
+          escapeHtml(row.label),
+          tagged(row.standalone, "calculated", integer, "scenarios." + row.reform + ".incremental_completions"),
+          tagged(row.homes, "calculated", integer, "package_split.rows." + index + ".homes"),
+          (100 * Number(row.share)).toFixed(1) + "%"
+        ];
+      });
+      rows.push(["<strong>Package</strong>", integer(split.sum_of_standalone) + " (sum, not the package)",
+        "<strong>" + tagged(split.sum_of_homes, "calculated", integer, "package_split.sum_of_homes") + "</strong>", "100%"]);
+      html += '<section class="audit-block" id="audit-shapley"><h3>2. Package split: exact Shapley over ' + escapeHtml(split.combinations) + " combinations</h3>" +
+        "<p>" + escapeHtml(split.method) + "</p>" + splitBarHtml(split, false) +
+        auditTable("Five-year net completions. Shapley homes add up to the rounded package exactly.",
+          ["Reform", "Alone", "Credit in package", "Share"], rows) + "</section>";
+    }
+
+    var fb = result.fee_benchmark;
+    if (fb) {
+      html += '<section class="audit-block" id="audit-fee-benchmark"><h3>3. ' + escapeHtml(fb.label) + "</h3>" +
+        auditTable("Published segment fees versus the uniform Handbook stack, both cut by " + Math.round(100 * fb.fee_reduction_fraction) + "%.",
+          ["Readout", "Segment fees (published)", "Uniform $" + integer(fb.handbook_fee) + " stack", "Difference"],
+          [
+            ["Fee scenario", tagged(fb.fees.segment, "calculated", integer, "fee_benchmark.fees.segment"),
+              tagged(fb.fees.handbook, "calculated", integer, "fee_benchmark.fees.handbook"), (fb.fees.difference >= 0 ? "+" : "") + integer(fb.fees.difference)],
+            ["Package", tagged(fb.package.segment, "calculated", integer, "fee_benchmark.package.segment"),
+              tagged(fb.package.handbook, "calculated", integer, "fee_benchmark.package.handbook"), (fb.package.difference >= 0 ? "+" : "") + integer(fb.package.difference)]
+          ]) + "<p>" + escapeHtml(fb.note) + "</p></section>";
+    }
+
+    var lot = auditDoc && auditDoc.allegheny_lot_check;
+    if (lot) {
+      html += '<section class="audit-block" id="audit-allegheny"><h3>4. Allegheny parcel lot-share check</h3>' +
+        "<p>" + escapeHtml(lot.note) + "</p>" +
+        auditTable("Pennsylvania ADU lot screen: published imputation versus observed Allegheny parcels.",
+          ["Lot share", "Share", "PA ADUs", "PA package", "Allegheny ADUs"],
+          lot.rows.map(function (row) {
+            return [escapeHtml(row.label), row.lot_share.toFixed(3) + " " + badge(row.label.indexOf("Published") === 0 ? "assumed" : "calculated"),
+              integer(row.pa_adu) + (row.pa_adu_change ? " (" + (row.pa_adu_change > 0 ? "+" : "") + integer(row.pa_adu_change) + ")" : ""),
+              integer(row.pa_package), integer(row.allegheny_adu)];
+          })) +
+        '<p class="help">Source: ' + escapeHtml(lot.source) + " (" + escapeHtml(lot.license) + "), <code>" + escapeHtml(lot.file) + "</code>.</p></section>";
+    } else if (stateCode === "PA") {
+      html += '<section class="audit-block" id="audit-allegheny"><h3>4. Allegheny parcel lot-share check</h3><p class="help">' +
+        (heroBandLoading ? "Loading the 403,843-parcel check…" : "Unavailable.") + "</p></section>";
+    }
+
+    var rec = auditDoc && auditDoc.reconciliation;
+    if (rec) {
+      html += '<section class="audit-block" id="audit-reconcile"><h3>5. Why Screening (' + integer(rec.screening_package) + ") and the Lab (" +
+        integer(rec.lab_package) + ") differ</h3>" +
+        auditTable("Published defaults. Lab fingerprint " + escapeHtml(rec.lab_fingerprint || "") + ".",
+          ["Driver", "Screening", "Lab", "Effect"],
+          rec.rows.map(function (row) { return [escapeHtml(row.driver), escapeHtml(row.screening), escapeHtml(row.lab), escapeHtml(row.effect)]; })) +
+        "</section>";
+    }
+
+    var usage = auditDoc && auditDoc.dataset_usage;
+    if (usage) {
+      var groups = Object.keys(usage.roles).map(function (role) {
+        var items = usage.rows.filter(function (row) { return row.role === role; }).map(function (row) {
+          var gaps = (row.gaps || []).map(function (gap) { return "<li class='data-gap'>Data gap: " + escapeHtml(gap) + "</li>"; }).join("");
+          return "<li><strong>" + escapeHtml(row.name) + ".</strong> " + escapeHtml(row.used_for) +
+            " <code>" + escapeHtml(row.where) + "</code>" + (gaps ? "<ul>" + gaps + "</ul>" : "") + "</li>";
+        }).join("");
+        return '<div class="usage-group usage-' + escapeHtml(role) + '"><h4>' + escapeHtml(usage.roles[role]) + " (" +
+          escapeHtml(usage.counts[role]) + ")</h4><ul>" + items + "</ul></div>";
+      }).join("");
+      html += '<section class="audit-block" id="audit-datasets"><h3>6. Dataset usage matrix</h3><p>' + escapeHtml(usage.note) + "</p>" +
+        '<div class="usage-grid">' + groups + "</div></section>";
+    }
+    auditMount.innerHTML = html;
   }
 
   function capRoundsAboveZero(value) {
@@ -1778,7 +1935,18 @@
       (caseStudy.adu_fee_note && (step.id === "county" || step.id === "rollup")
         ? "<p class='adu-fee-note callout'>" + escapeHtml(caseStudy.adu_fee_note) + "</p>"
         : "") +
+      (caseStudy.lot_check && step.id === "imputed" ? caseLotCheckHtml(caseStudy.lot_check) : "") +
       "<div class='case-fields'>" + fieldHtml + "</div></article>";
+  }
+
+  function caseLotCheckHtml(lot) {
+    var rows = lot.rows.map(function (row) {
+      return "<tr><th scope='row'>" + escapeHtml(row.label) + "</th><td>" + row.lot_share.toFixed(3) + "</td><td>" +
+        integer(row.allegheny_adu) + "</td><td>" + integer(row.pa_adu) + "</td></tr>";
+    }).join("");
+    return "<div class='callout case-lot-check'><strong>Observed parcel cross-check.</strong> " + escapeHtml(lot.note) +
+      "<div class='table-scroll'><table class='audit-table'><thead><tr><th scope='col'>Lot share</th><th scope='col'>Share</th>" +
+      "<th scope='col'>Allegheny ADUs</th><th scope='col'>PA ADUs</th></tr></thead><tbody>" + rows + "</tbody></table></div></div>";
   }
 
   function fillAduFeeNote() {
@@ -2047,25 +2215,34 @@
   function loadHeroBand() {
     var bid = ++bandRequestId;
     heroBandLoading = true;
+    auditDoc = null;
     renderHeadline();
-    post("/api/sensitivity", {
+    renderJudgeAudit();
+    // One request returns the published 250-draw band and the judge audit.
+    post("/api/audit", {
       state: stateCode,
-      scenario: "combined",
-      draws: 80,
       overrides: overrides,
       reforms: reformsPayload(),
     })
       .then(function (payload) {
         if (bid !== bandRequestId) return;
-        heroBand = payload && payload.monte_carlo ? payload.monte_carlo : null;
+        auditDoc = payload || null;
+        heroBand = payload && payload.uncertainty ? payload.uncertainty : null;
         heroBandLoading = false;
-        if (result) renderHeadline();
+        if (result) {
+          renderHeadline();
+          renderJudgeAudit();
+        }
       })
       .catch(function () {
         if (bid !== bandRequestId) return;
         heroBand = null;
+        auditDoc = null;
         heroBandLoading = false;
-        if (result) renderHeadline();
+        if (result) {
+          renderHeadline();
+          renderJudgeAudit();
+        }
       });
   }
 
@@ -2224,10 +2401,13 @@
           "</tr>";
       }).join("");
 
+      var roleLabel = { model_input: "Feeds model equations", validation: "Validation / context only", reference: "Reference only" };
       var famRows = (dataSourcesDoc.handbook_families || []).map(function (f) {
-        return "<tr><td><strong>" + escapeHtml(f.name) + "</strong></td><td>" +
+        return "<tr><td><strong>" + escapeHtml(f.name) + "</strong></td><td><span class='role-pill role-" + escapeHtml(f.model_role || "reference") + "'>" +
+          escapeHtml(roleLabel[f.model_role] || "Reference only") + "</span> " + escapeHtml(f.model_role_note || "") + "</td><td>" +
           escapeHtml(f.vintage) + "</td><td>" + escapeHtml(f.license) + "</td></tr>";
       }).join("");
+      var famSummary = dataSourcesDoc.summary || {};
 
       matrixHtml =
         '<details class="hub-matrix-details">' +
@@ -2238,9 +2418,13 @@
               "<table><thead><tr><th>State</th><th>Official Portal</th><th>Observed GIS Records</th><th>USDOT Stops</th><th>BLS Workforce</th><th>ACS B25004 Vacancy</th><th>Screening / catalog coverage</th></tr></thead><tbody>" +
               stateRows + "</tbody></table>" +
             "</div>" +
-            "<h4>All 10 Challenge Handbook &amp; Starter Dataset Families</h4>" +
+            "<h4>Challenge Handbook dataset families: how each one is used</h4>" +
+            "<p>Feed model equations: " + escapeHtml(String(famSummary.families_feeding_model || 0)) +
+              " · Validation or context: " + escapeHtml(String(famSummary.families_validation || 0)) +
+              " · Reference only: " + escapeHtml(String(famSummary.families_reference || 0)) +
+              ". Only model-input families move a published number.</p>" +
             '<div class="table-wrap" role="region" tabindex="0" aria-label="Handbook dataset catalog">' +
-              "<table><thead><tr><th>Dataset Family</th><th>Catalog vintage</th><th>License / Terms</th></tr></thead><tbody>" +
+              "<table><thead><tr><th>Dataset Family</th><th>How Stateframe uses it</th><th>Catalog vintage</th><th>License / Terms</th></tr></thead><tbody>" +
               famRows + "</tbody></table>" +
             "</div>" +
           "</div>" +

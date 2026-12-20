@@ -16,6 +16,7 @@ from src.adu_fee_note import comparison
 from src.bundle import load_bundle
 from src.export.report import simulate_many
 from src.lab.explain import assumption_catalog, locked_results
+from src.model.audit import allegheny_lot_check, fee_benchmark
 from src.model.crossval import cross_validate_tier1
 from src.model.playhouse_insights import build_state_insights, official_sources_catalog
 from src.plain import homes, money
@@ -68,6 +69,8 @@ def render_deck_html() -> str:
     all_states = simulate_many(fixtures, assumptions)
     xval = cross_validate_tier1(fixtures, assumptions, draws=40)
     off_cat = official_sources_catalog(fixtures)
+    pa_fee = fee_benchmark(fixtures, assumptions, "PA")
+    pa_lots = allegheny_lot_check(fixtures, assumptions)
     pa_ins = build_state_insights(fixtures, assumptions, "PA", single_stair=True)
     off_sum = off_cat["summary"]
     pa_stair_lift = float(
@@ -222,7 +225,7 @@ def render_deck_html() -> str:
               <tr><td><strong>2. Missing Middle</strong></td><td>2–6 units up to 3 stories on single-family lots (conversions &amp; teardowns)</td><td>11 States + PA/NH Lab</td></tr>
               <tr><td><strong>3. Transit-Oriented Density</strong></td><td>Higher FAR/height within 0.5-mile walksheds of major rail/BRT stops</td><td>11-State Screening Engine</td></tr>
               <tr><td><strong>4. Parking Repeal</strong></td><td>Eliminate minimums; builders still provide market parking (Hess &amp; Rehler 2021)</td><td>11 States + PA/NH Lab</td></tr>
-              <tr><td><strong>5. 50% Fee Reduction</strong></td><td>Cut {_m(bridge['lab_fee'])} per-unit development fees by 50% across categories</td><td>11 States + PA/NH Lab</td></tr>
+              <tr><td><strong>5. 50% Fee Reduction</strong></td><td>Lab: halve the Handbook's {_m(bridge['lab_fee'])} stack. Screening: halve segment fees ({_m(pa_fee['segment_fees']['single_family'])} / {_m(pa_fee['segment_fees']['two_to_four'])} / {_m(pa_fee['segment_fees']['five_plus'])}), with the {_m(pa_fee['handbook_fee'])} stack as a side benchmark</td><td>11 States + PA/NH Lab</td></tr>
               <tr><td><strong>Combined Package</strong></td><td>Joint pro forma + single-lot best-use competition (never a naive sum)</td><td>11 States + PA/NH Lab</td></tr>
             </tbody>
           </table></div>
@@ -334,14 +337,14 @@ def render_deck_html() -> str:
         # Slide 12
         f"""<section class="slide" data-slide="12">
           <p class="kicker">5 · Replicability, Official Data Hub &amp; Procurement Value</p>
-          <h2>Tested Against Real Parcel Extracts — Plus All 11 Official State GIS Portals</h2>
+          <h2>Tested Against Real Parcel Extracts, With Every Dataset's Role Labeled</h2>
           <div class="two-col">
             <div class="deck-table-wrap">
               <table>
                 <thead><tr><th>Tier-1 State</th><th>Observed Fit</th><th>Imputed Fit</th><th>ADU Diff</th><th>Pkg Diff</th><th>Band Ratio</th></tr></thead>
                 <tbody>{xval_rows}</tbody>
               </table>
-              <p class="lead-note"><strong>Full Official Data Coverage:</strong> Integrates all <strong>{int(off_sum['handbook_families_integrated'])} Handbook dataset families</strong> and all <strong>{int(off_sum['states_covered'])} state GIS portals</strong> ({int(off_sum['total_gis_records_observed']):,} observed parcel/zoning records, {int(off_sum['total_ntad_transit_stops']):,} USDOT transit stops, and {float(off_sum['total_bls_construction_jobs_thousands']):,.1f}k BLS construction jobs).</p>
+              <p class="lead-note"><strong>How the data is used:</strong> of the {int(off_sum['handbook_families_integrated'])} Handbook dataset families, {int(off_sum['families_feeding_model'])} feed model equations (ACS, permits, gazetteer, screened transit stops), {int(off_sum['families_validation'])} validate or add context (FHFA, BLS, HUD FMR, vacancy, footprints), and the {int(off_sum['states_covered'])} state GIS portals are reference only ({int(off_sum['total_gis_records_observed']):,} catalogued records). Lot sizes enter only through the CT, WI, UT, and HI extracts and, for PA, {pa_lots['parcels']:,} WPRDC Allegheny parcels.</p>
             </div>
             <div class="card-box">
               <h3>PA ADU Uncertainty Widths</h3>
@@ -349,6 +352,7 @@ def render_deck_html() -> str:
                 <li><strong>Behavioral &amp; Cost Assumptions (p10–p90):</strong> {_h(adu_env_span)} homes</li>
                 <li><strong>Missing Municipal Zoning Map:</strong> {_h(adu_zon_span)} homes</li>
                 <li><strong>Census ACS Survey Error (±MOE):</strong> {_h(adu_moe_span)} homes</li>
+                <li><strong>Allegheny parcel check:</strong> {round(100 * pa_lots['observed_share_at_cutoff'])}% of lots ≥{pa_lots['cutoff_sqft']:,.0f} sq ft vs {round(100 * pa_lots['imputed_share'])}% imputed; Screening PA ADUs {_h(pa_lots['rows'][0]['pa_adu'])} → {_h(pa_lots['rows'][1]['pa_adu'])} at that share {_tag('calculated')}</li>
               </ul>
               <p><em>Takeaway:</em> Lawmakers should not delay fee reform waiting for parcel maps—behavioral &amp; fee uncertainty is 3× wider than zoning-prior uncertainty.</p>
             </div>
@@ -407,7 +411,7 @@ def render_deck_html() -> str:
                 <li><strong>Click-Any-Number Lineage Inspector:</strong> Click any figure on screen to inspect its JSON path, engine module, and data vintage.</li>
                 <li><strong>County Why Drawer &amp; Show-the-Math:</strong> Full substituted equations and illustrative pro forma receipts.</li>
                 <li><strong>Single-Stair Code &amp; BLS Workforce Screen:</strong> Models 6-story point-access code reform ({_h(pa_stair_lift, True)} PA package homes) against {pa_bls_jobs:,.1f}k observed PA construction jobs.</li>
-                <li><strong>Provenance-Tagged Exports:</strong> CSV, JSON, Markdown, PNG, and 1-page print-to-PDF briefs.</li>
+                <li><strong>Provenance-Tagged Exports &amp; Judge Audit:</strong> CSV, JSON, Markdown, PNG, and 1-page briefs; JSON/Markdown carry the p10–p90 band, Shapley split, $50k fee benchmark, Allegheny parcel check, and dataset roles.</li>
               </ul>
             </div>
           </div>
@@ -419,6 +423,7 @@ def render_deck_html() -> str:
           <pre class="cmd-box">bash scripts/setup.sh          # creates .venv with permissive MIT/Apache/BSD pins
 bash scripts/test.sh           # runs 288+ pytest checks, JS suites, and ruff lint
 bash scripts/run.sh            # starts stdlib server at http://127.0.0.1:8080 (/ , /lab , /brief , /deck)
+python scripts/check_numbers.py     # &lt;1 min: re-derives every locked Screening &amp; Lab headline
 .venv/bin/python -m src.lab.check   # verifies SHA-256 fingerprints on PA &amp; NH envelopes</pre>
           <p class="lead-note"><strong>50-State Scaling:</strong> Tier-2 mode requires zero paid parcel data—only public Census ACS, Building Permits Survey, Gazetteer, and FHFA HPI. Build stamp: {stamp_html()}.</p>
         </section>""",

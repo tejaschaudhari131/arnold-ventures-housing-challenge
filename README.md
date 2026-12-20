@@ -8,6 +8,19 @@ Stateframe compares a calibrated baseline with five benchmark reforms, plus a co
 
 **License:** [Apache-2.0](LICENSE).
 
+## Judge quick check (under a minute)
+
+After `bash scripts/setup.sh` (or `python scripts\reproduce.py` on Windows), these two commands re-derive every locked headline and verify the Lab fingerprints without rerunning anything slow:
+
+```bash
+python scripts/check_numbers.py   # PA Screening 46,219 (baseline 113,269); PA Lab 13,285 (6,313–17,512); NH Lab 1,890 (949–2,583)
+python -m src.lab.check           # SHA-256 input fingerprints ff74d3855bef642e (PA) and 34efe66165ffe25a (NH)
+```
+
+Use `.venv/bin/python` (or `.\.venv\Scripts\python.exe`) if the venv is not active. Both exit nonzero on any mismatch. The full rebuild, `make reproduce` (about 65 minutes, almost all of it the two 2,000-draw Lab envelopes), is described under [Command contract](#command-contract).
+
+Submission PDFs: [`docs/POLICY_SCENARIO_COMPARISON.pdf`](docs/POLICY_SCENARIO_COMPARISON.pdf) (4 pages, US Letter, 1-inch margins, 12 pt serif) and [`docs/STATEFRAME_DECK.pdf`](docs/STATEFRAME_DECK.pdf) (16 slides). Rebuild both with `python scripts/build_pdfs.py` after installing `tests/browser/requirements.txt` and `python -m playwright install chromium`.
+
 ## What you can do with it
 
 - Compare baseline permits and completions with ADUs, missing middle, transit-oriented density, parking reform, and a 50 percent fee cut.
@@ -27,6 +40,7 @@ Stateframe compares a calibrated baseline with five benchmark reforms, plus a co
 - Read **What this means** under the headline: plain-language takeaways, each citing the result fields it comes from; for PA and NH, a table explaining why the Lot Lab's number differs from the screen's; and **Reproduce this exact view**, which downloads a recipe that `python -m src.cli view --recipe stateframe-view.json` reruns to the same total.
 - Add a state from data alone: see `docs/ADD_A_STATE.md` and `tests/test_add_a_state.py`.
 - Export CSV, JSON, and Markdown. Every numeric field in the CSV and JSON carries an observed, assumed, or calculated tag.
+- Open the **Judge audit** under the Compare tab (or `GET /api/audit?state=PA`): the published 250-draw p10–p90 band beside the headline (Pennsylvania 25,769–74,971 around 46,219), the exact Shapley split of the package over all 32 reform combinations, the **$50k Handbook Benchmark Comparison** for the fee scenario, the Allegheny parcel lot-share check (403,843 WPRDC parcels), the Screening-to-Lab reconciliation, and a dataset usage matrix that separates model inputs from validation-only and reference-only sources. The JSON and Markdown exports carry the same audit.
 
 ## How to read a number
 
@@ -53,8 +67,8 @@ On minimal Linux systems, install Chromium's system libraries first (CI uses
 Ubuntu 24.04 and `python -m playwright install --with-deps chromium`). The
 reproduction command itself does not request administrator permissions.
 
-For just the numbers guard after setup, run `.venv/bin/python -m scripts.check_numbers`
-or `.\.venv\Scripts\python.exe -m scripts.check_numbers` on Windows. To start the
+For just the numbers guard after setup, run `python scripts/check_numbers.py` (or
+`.venv/bin/python -m scripts.check_numbers`; `.\.venv\Scripts\python.exe scripts\check_numbers.py` on Windows). To start the
 app on Windows, run `.\.venv\Scripts\python.exe -m src.cli serve`.
 
 Individual Linux/macOS commands:
@@ -125,6 +139,7 @@ The committed extract used that workbook on 2026-10-31. Pass it with `python -m 
 | `src/model/equations.py` | Closed forms (feasibility, hazards, elasticity, walkshed, largest remainder) |
 | `src/model/engine.py` | County pro formas, summed to the state; scenario definitions |
 | `src/model/sensitivity.py` | Tornado and seeded triangular Monte Carlo |
+| `src/model/audit.py` | Judge audit: published p10–p90, Shapley split, $50k fee benchmark, Allegheny parcel check, reconciliation, dataset usage |
 | `src/model/crossval.py` | Tier-1 extract versus the tier-2 imputation, and versus a state-median screen |
 | `src/data/` | Schema, adapter, and the public-data acquisition script |
 | `data/sample/` | Small committed benchmark so tests run with no network |
@@ -132,7 +147,8 @@ The committed extract used that workbook on 2026-10-31. Pass it with `python -m 
 | `src/deck.py` | 16-slide data-bound executive presentation deck (`/deck` and `scripts/build_deck.py`) |
 | `docs/MODEL_AND_ASSUMPTIONS.md` | Equations, calibration, and limits |
 | `docs/API.md` | HTTP routes, including `draws: null` |
-| `docs/POLICY_SCENARIO_COMPARISON.md` | Lab comparison (≤4 pages) and the eleven-state core table |
+| `docs/POLICY_SCENARIO_COMPARISON.md` | Lab comparison (≤4 pages) and the eleven-state core table; rendered to `.pdf` by `scripts/build_pdfs.py` |
+| `docs/STATEFRAME_DECK.pdf` | The 16-slide `/deck`, rendered by `scripts/build_pdfs.py` |
 | `docs/SMALL_HOMES_LAB.md` | Lab method: hosts, options, uncertainty, core-engine gap |
 | `docs/NH_PORTABILITY.md` | New Hampshire as the lower-data portability test |
 | `docs/DATA_PROVENANCE.md` | Sources, vintages, cleaning, and privacy |

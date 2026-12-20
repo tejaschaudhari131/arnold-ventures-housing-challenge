@@ -445,7 +445,7 @@
         render();
         if (!screening || !result) return;
         request("/api/sensitivity", {
-          state: stateCode, scenario: "combined", draws: 80, reforms: reforms
+          state: stateCode, scenario: "combined", draws: 250, reforms: reforms
         }).then(function (data) {
           if (id !== requestId) return;
           sens = data;

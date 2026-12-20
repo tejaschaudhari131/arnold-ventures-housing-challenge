@@ -115,7 +115,11 @@ def tag_for(key: str, node: dict[str, Any]) -> str:
 
 
 def stamp_tree(node: Any) -> Any:
-    """Attach provenance maps in place. Returns the same object."""
+    """Attach provenance maps in place. Returns the same object.
+
+    A tag already declared on a node (for example an observed parcel count in
+    ``src/model/audit.py``) is kept; every other number is tagged by ``tag_for``.
+    """
     if isinstance(node, dict):
         for key, value in list(node.items()):
             if key == "provenance":
@@ -124,7 +128,11 @@ def stamp_tree(node: Any) -> Any:
                 stamp_tree(value)
         numbers = [key for key, value in node.items() if _is_number(value)]
         if numbers:
-            node["provenance"] = {key: tag_for(key, node) for key in numbers}
+            declared = node.get("provenance")
+            declared = declared if isinstance(declared, dict) else {}
+            node["provenance"] = {
+                key: declared[key] if declared.get(key) in TAGS else tag_for(key, node) for key in numbers
+            }
     elif isinstance(node, list):
         for item in node:
             stamp_tree(item)

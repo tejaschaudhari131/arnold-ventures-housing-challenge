@@ -43,3 +43,23 @@ Takes the same body as `POST /api/simulate` (`state`, `reforms`, `overrides`). R
 - `takeaways`: up to four plain-language sentences about the result. Each carries `paths`, the JSON paths in the `/api/simulate` response its numbers come from. No new number is computed; the lead reform uses the existing Shapley split in `decomposition.shapley`.
 - `reconciliation`: for states with a Lot Lab results file (PA, NH), the screen and Lab values side by side at published defaults, with the Lab 10th–90th percentile and a reason for each gap. `null` for other states.
 - `reproduce`: the `recipe` (the request body), the commit, and the command `python -m src.cli view --recipe stateframe-view.json --out output`, which reruns the same view and prints the same package total.
+
+## `POST /api/simulate`
+
+Body: `state`, optional `reforms`, `overrides`, `parcel_mode`, `resolution`, and `with_decomposition` (default `true`). Besides the engine result, an observed, county-resolution run adds two side readouts. Neither changes a published number.
+
+- `package_split`: the exact Shapley allocation from `decomposition` over all 32 on/off combinations of the five reforms. `rows[].homes` are largest-remainder integers that add up to `rounded_total`; `rows[].standalone` is each reform alone; `residual` is the unrounded Shapley sum minus the package (zero up to floating point). Omitted when `with_decomposition` is `false`.
+- `fee_benchmark`: the **$50k Handbook Benchmark Comparison**. `fees` and `package` each give `segment` (published: half of each segment's own fee), `handbook` (half of a uniform $50,000 stack in every segment), and `difference`.
+
+## `GET /api/audit?state=PA` and `POST /api/audit`
+
+The judge audit for one state; `POST` takes the `/api/simulate` body. It returns:
+
+- `uncertainty` and `headline`: the package p10–p90 from the published 250 seeded draws (`config/assumptions.yaml`). Pennsylvania at defaults: 25,769–74,971 around 46,219. The app's headline band reads this route.
+- `shapley` and `fee_benchmark`: the same blocks as on `/api/simulate`.
+- `allegheny_lot_check` (Pennsylvania only): the 403,843 WPRDC Allegheny parcels' observed lot shares against the imputed 0.89, with Pennsylvania reruns at those shares.
+- `reconciliation` (Pennsylvania at published defaults only): the parameter differences behind the Screening-to-Lab gap.
+- `dataset_usage`: every dataset with its role, `model_input`, `validation`, or `reference`, and known data gaps.
+- `verify.commands`: `python scripts/check_numbers.py` and `python -m src.lab.check`.
+
+`POST /api/export` with `format` `json` adds the same object as `judge_audit`; `md` appends it as a Markdown section. The all-states export carries `dataset_usage` only. CSV is unchanged.
