@@ -14,7 +14,7 @@ authors = [
   {name = "Yoon Yik Ng", email = "yoonyikn@andrew.cmu.edu"},
   {name = "Christopher Severns", email = "cseverns@andrew.cmu.edu"},
 ]
-dependencies = ["PyYAML==6.0.3"]
+dependencies = ["PyYAML==6.0.5"]
 
 [project.optional-dependencies]
 dev = ["pytest==9.2.0", "ruff==0.17.5"]
