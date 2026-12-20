@@ -3,6 +3,6 @@
 # The automated test tests/test_licenses.py reads installed metadata and fails
 # if a dependency is GPL, LGPL, AGPL, MPL, EUPL, CC0, or unknown.
 
-PyYAML==6.0.3
+PyYAML==6.0.5
 pytest==9.2.0
 ruff==0.17.5
