@@ -19,7 +19,7 @@ dependencies = ["PyYAML==6.0.3"]
 [project.optional-dependencies]
 dev = ["pytest==9.2.0", "ruff==0.17.5"]
 # pandas is test-only (see requirements-dev.txt): NumPy's license expression includes CC0.
-test = ["pytest==9.2.0", "ruff==0.17.5", "pandas==3.1.1"]
+test = ["pytest==9.2.0", "ruff==0.17.5", "pandas==3.1.2"]
 
 [project.scripts]
 stateframe = "src.cli:main"
