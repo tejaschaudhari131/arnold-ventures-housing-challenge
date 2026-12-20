@@ -234,13 +234,17 @@ class App:
 
     def audit(self, payload: dict[str, Any]) -> dict[str, Any]:
         """Judge audit: p10-p90, Shapley split, $50k fee benchmark, Allegheny check, dataset usage."""
-        from src.model.audit import judge_audit
+        from src.model.audit import is_default_view, judge_audit, load_published
 
         state = self._check_state(str(payload.get("state", "PA")))
         overrides = payload.get("overrides") or {}
         if not isinstance(overrides, dict):
             raise AssumptionError("overrides must be an object.")
-        return judge_audit(self.fixtures, self.assumptions, state, overrides, self._reforms(payload.get("reforms")))
+        reforms = self._reforms(payload.get("reforms"))
+        published = load_published() if is_default_view(overrides, reforms) else None
+        if published:
+            return published["states"][state]["audit"]
+        return judge_audit(self.fixtures, self.assumptions, state, overrides, reforms)
 
     def case_study(self, payload: dict[str, Any] | None = None) -> dict[str, Any]:
         payload = payload or {}
@@ -286,6 +290,16 @@ class App:
         if not isinstance(overrides, dict):
             raise AssumptionError("overrides must be an object.")
         reforms = self._reforms(payload.get("reforms"))
+        if scenario == "combined" and draws == self.assumptions.monte_carlo_draws:
+            from src.model.audit import is_default_view, load_published
+
+            published = load_published() if is_default_view(overrides, reforms) else None
+            if published:
+                return {
+                    **published["states"][state]["sensitivity"],
+                    "scenario_label": _sensitivity_label(scenario),
+                    "reference": False,
+                }
         return {
             "tornado": tornado(
                 self.fixtures,
@@ -503,13 +517,26 @@ class App:
         audit: dict[str, Any] | None = None
         audit_md = ""
         if fmt in {"json", "md"}:
-            from src.model.audit import audit_markdown, dataset_usage, dataset_usage_markdown, judge_audit
+            from src.model.audit import (
+                audit_markdown,
+                dataset_usage,
+                dataset_usage_markdown,
+                judge_audit,
+                load_published,
+            )
 
             if state == "all":
                 audit = {"dataset_usage": dataset_usage()}
                 audit_md = dataset_usage_markdown(audit["dataset_usage"])
             else:
-                audit = judge_audit(self.fixtures, self.assumptions, results[0]["state"], overrides, weights)
+                code = results[0]["state"]
+                from src.model.audit import is_default_view
+
+                published = load_published() if is_default_view(overrides, weights) else None
+                if published:
+                    audit = published["states"][code]["audit"]
+                else:
+                    audit = judge_audit(self.fixtures, self.assumptions, code, overrides, weights)
                 audit_md = audit_markdown(audit)
         if fmt == "csv":
             body, mime = to_csv(results), "text/csv; charset=utf-8"
@@ -598,10 +625,34 @@ def make_handler(app: App):
                 cache_control=cache_control,
             )
 
+        def _discard_unread_body(self) -> None:
+            """Drain what the client already sent when the body length is unusable.
+
+            Closing a socket with unread bytes makes Windows send a TCP reset,
+            which can destroy the 400 response before the client reads it.
+            Reads are capped at MAX_BODY and stop after a short idle timeout.
+            """
+            self.close_connection = True
+            try:
+                self.connection.settimeout(0.2)
+                remaining = MAX_BODY
+                while remaining > 0:
+                    chunk = self.rfile.read1(min(remaining, 65536))
+                    if not chunk:
+                        break
+                    remaining -= len(chunk)
+            except (OSError, ValueError):
+                pass
+
         def _read_json(self) -> dict[str, Any]:
             raw_length = self.headers.get("Content-Length", "0")
-            length = parse_request_int(raw_length, 0, MAX_BODY, "Content-Length")
+            try:
+                length = parse_request_int(raw_length, 0, MAX_BODY, "Content-Length")
+            except AssumptionError:
+                self._discard_unread_body()
+                raise
             if length < 0 or length > MAX_BODY:
+                self._discard_unread_body()
                 raise AssumptionError("Request body is too large")
             raw = self.rfile.read(length) if length else b"{}"
             data = json.loads(raw.decode("utf-8"))

@@ -17,7 +17,7 @@ Verified on 2026-12-20 with the GitHub API: secret scanning and push protection 
 - [x] Interactive tool (web app at `bash scripts/run.sh`, plus CSV/JSON/Markdown export with the judge audit)
 - [x] Slide deck (≤ 30 slides, PDF): `docs/STATEFRAME_DECK.pdf`, 16 slides, rendered from `/deck` by `scripts/build_pdfs.py`
 - [ ] Demo video (5 minutes, viewable without an account), recorded by the team from `docs/DEMO_SCRIPT.md`. Link: _to be added_
-- [x] Model & Assumptions Overview (`docs/MODEL_AND_ASSUMPTIONS.md`)
+- [x] Model & Assumptions Overview (`docs/MODEL_AND_ASSUMPTIONS.md` and `docs/MODEL_AND_ASSUMPTIONS.pdf`, 10 pages)
 - [x] Source code (this repository)
 - [x] Software Bill of Materials (`docs/sbom.cdx.json`, summarized in `docs/DISCLOSURES.md`)
 - [x] Policy scenario comparison (`docs/POLICY_SCENARIO_COMPARISON.md` and `docs/POLICY_SCENARIO_COMPARISON.pdf`, 4 pages)

@@ -58,8 +58,11 @@ The judge audit for one state; `POST` takes the `/api/simulate` body. It returns
 - `uncertainty` and `headline`: the package p10–p90 from the published 250 seeded draws (`config/assumptions.yaml`). Pennsylvania at defaults: 25,769–74,971 around 46,219. The app's headline band reads this route.
 - `shapley` and `fee_benchmark`: the same blocks as on `/api/simulate`.
 - `allegheny_lot_check` (Pennsylvania only): the 403,843 WPRDC Allegheny parcels' observed lot shares against the imputed 0.89, with Pennsylvania reruns at those shares.
+- `erie_lot_check` (Pennsylvania only): the same check on all 112,686 PASDA Erie County parcels (no land-use field, so an upper-side bracket).
 - `reconciliation` (Pennsylvania at published defaults only): the parameter differences behind the Screening-to-Lab gap.
 - `dataset_usage`: every dataset with its role, `model_input`, `validation`, or `reference`, and known data gaps.
 - `verify.commands`: `python scripts/check_numbers.py` and `python -m src.lab.check`.
 
 `POST /api/export` with `format` `json` adds the same object as `judge_audit`; `md` appends it as a Markdown section. The all-states export carries `dataset_usage` only. CSV is unchanged.
+
+For a state's default view (no overrides; every reform on at full weight), `/api/audit`, the export audit, and `POST /api/sensitivity` with `scenario: "combined"` and `draws: 250` are read from the committed `data/sample/published_audit.json` (floats rounded to 4 decimals). The file carries a fingerprint of every model input; if it does not match, the server computes live instead. Any other request is computed live.

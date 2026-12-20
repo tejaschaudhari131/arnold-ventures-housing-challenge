@@ -175,3 +175,68 @@ def test_overclaims_are_gone_from_every_surface():
     policy = (ROOT / "docs" / "POLICY_SCENARIO_COMPARISON.md").read_text(encoding="utf-8")
     assert "Deck and video are out of scope" not in policy
     assert "25,769–74,971" in policy
+
+
+def test_erie_lot_check_is_an_upper_bracket_from_the_official_portal(bundle, pa):
+    from src.data.erie_lots import LOT_EDGES_SQFT, load_erie_lots
+    from src.model.audit import erie_lot_check
+
+    doc = load_erie_lots()
+    assert doc["parcels"] == sum(doc["counts"]) == 112686
+    assert tuple(doc["lot_edges_sqft"]) == LOT_EDGES_SQFT
+    assert "EPSG:2271" in doc["area_field"] and "all parcel types" in doc["scope"]
+    # Aggregates only: nothing that could identify a parcel or owner is stored.
+    assert not {"TaxPin", "FullStreet", "owner", "geometry"} & set(doc)
+    fixtures, assumptions = bundle
+    check = erie_lot_check(fixtures, assumptions, result=pa)
+    assert check["observed_share_at_cutoff"] == pytest.approx(0.851, abs=0.001)
+    assert check["observed_share_at_7500"] == pytest.approx(0.700, abs=0.001)
+    allegheny = allegheny_lot_check(fixtures, assumptions, result=pa)
+    # Both observed counties sit below the imputation; Erie (all types) above Allegheny (homes).
+    assert allegheny["observed_share_at_cutoff"] < check["observed_share_at_cutoff"] < check["imputed_share"]
+    published, erie = check["rows"]
+    assert round(published["pa_adu"]) == 30213 and round(erie["pa_adu"]) == 28894
+    assert round(erie["pa_package"]) == 44880
+    assert check["provenance"]["parcels"] == "observed"
+    assert judge_audit(fixtures, assumptions, "PA")["erie_lot_check"]["parcels"] == 112686
+
+
+def test_published_audit_is_current_and_served_for_the_default_view(bundle):
+    from src.model.audit import PUBLISHED_AUDIT, inputs_fingerprint, load_published, published_state
+    from src.web.server import App
+
+    committed = json.loads(PUBLISHED_AUDIT.read_text(encoding="utf-8"))
+    # A changed input without `python -m src.model.audit --write` fails here.
+    assert committed["inputs_fingerprint"] == inputs_fingerprint()
+    assert load_published() is not None
+    assert set(committed["states"]) == {"PA", "CT", "WI", "UT", "OR", "HI", "AZ", "VA", "TN", "RI", "NH"}
+    fixtures, assumptions = bundle
+    for code in ("PA", "NH"):
+        fresh = json.loads(json.dumps(published_state(fixtures, assumptions, code)))
+        assert fresh == committed["states"][code], code
+
+    app = App()
+    full = {"adu": 1, "missing_middle": 1, "tod": 1, "parking": 1, "fees": 1}
+    assert app.audit({"state": "VA", "reforms": full}) == committed["states"]["VA"]["audit"]
+    sens = app.sensitivity({"state": "VA", "scenario": "combined", "draws": 250, "reforms": full})
+    assert sens["monte_carlo"] == committed["states"]["VA"]["sensitivity"]["monte_carlo"]
+    assert sens["tornado"] == committed["states"]["VA"]["sensitivity"]["tornado"]
+    # Overrides and partial mixes are never served from the file.
+    custom = app.audit({"state": "PA", "overrides": {"supply_elasticity": 1.0}})
+    assert round(custom["uncertainty"]["p10"]) != round(committed["states"]["PA"]["audit"]["uncertainty"]["p10"])
+    assert app.audit({"state": "PA", "reforms": {**full, "fees": 0}})["reconciliation"] is None
+
+
+def test_stale_published_audit_is_ignored(tmp_path):
+    from src.model.audit import load_published
+
+    stale = tmp_path / "published_audit.json"
+    stale.write_text(json.dumps({"inputs_fingerprint": "0" * 16, "states": {}}), encoding="utf-8")
+    cache = __import__("src.model.audit", fromlist=["_PUBLISHED"])._PUBLISHED
+    saved = dict(cache)
+    cache.clear()
+    try:
+        assert load_published(stale) is None
+    finally:
+        cache.clear()
+        cache.update(saved)

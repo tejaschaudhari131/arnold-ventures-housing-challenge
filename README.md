@@ -19,7 +19,9 @@ python -m src.lab.check           # SHA-256 input fingerprints ff74d3855bef642e 
 
 Use `.venv/bin/python` (or `.\.venv\Scripts\python.exe`) if the venv is not active. Both exit nonzero on any mismatch. The full rebuild, `make reproduce` (about 65 minutes, almost all of it the two 2,000-draw Lab envelopes), is described under [Command contract](#command-contract).
 
-Submission PDFs: [`docs/POLICY_SCENARIO_COMPARISON.pdf`](docs/POLICY_SCENARIO_COMPARISON.pdf) (4 pages, US Letter, 1-inch margins, 12 pt serif) and [`docs/STATEFRAME_DECK.pdf`](docs/STATEFRAME_DECK.pdf) (16 slides). Rebuild both with `python scripts/build_pdfs.py` after installing `tests/browser/requirements.txt` and `python -m playwright install chromium`.
+Submission PDFs: [`docs/POLICY_SCENARIO_COMPARISON.pdf`](docs/POLICY_SCENARIO_COMPARISON.pdf) (4 pages, US Letter, 1-inch margins, 12 pt serif), [`docs/MODEL_AND_ASSUMPTIONS.pdf`](docs/MODEL_AND_ASSUMPTIONS.pdf) (10 pages, same layout, cap 25), and [`docs/STATEFRAME_DECK.pdf`](docs/STATEFRAME_DECK.pdf) (16 slides). Rebuild all three with `python scripts/build_pdfs.py` after installing `tests/browser/requirements.txt` and `python -m playwright install chromium`. The tagged submission snapshot is the `v1.0-submission` GitHub release, which attaches the same PDFs.
+
+The live site answers each state's default view from `data/sample/published_audit.json`, so the likely range and judge audit load instantly. `python -m src.model.audit` recomputes all eleven states and compares them with that file (about 45 seconds); `--write` regenerates it. The file stores a fingerprint of every model input, and the server ignores it and computes live if any input changed. Any slider or reform change is always computed live.
 
 ## What you can do with it
 
@@ -139,7 +141,8 @@ The committed extract used that workbook on 2026-10-31. Pass it with `python -m 
 | `src/model/equations.py` | Closed forms (feasibility, hazards, elasticity, walkshed, largest remainder) |
 | `src/model/engine.py` | County pro formas, summed to the state; scenario definitions |
 | `src/model/sensitivity.py` | Tornado and seeded triangular Monte Carlo |
-| `src/model/audit.py` | Judge audit: published p10–p90, Shapley split, $50k fee benchmark, Allegheny parcel check, reconciliation, dataset usage |
+| `src/model/audit.py` | Judge audit: published p10–p90, Shapley split, $50k fee benchmark, Allegheny and Erie parcel checks, reconciliation, dataset usage; `python -m src.model.audit` checks `data/sample/published_audit.json` |
+| `src/data/erie_lots.py` | Refreshes the PASDA Erie County lot-area counts in `data/sample/erie_lots.json` (aggregate counts only) |
 | `src/model/crossval.py` | Tier-1 extract versus the tier-2 imputation, and versus a state-median screen |
 | `src/data/` | Schema, adapter, and the public-data acquisition script |
 | `data/sample/` | Small committed benchmark so tests run with no network |
@@ -149,6 +152,7 @@ The committed extract used that workbook on 2026-10-31. Pass it with `python -m 
 | `docs/API.md` | HTTP routes, including `draws: null` |
 | `docs/POLICY_SCENARIO_COMPARISON.md` | Lab comparison (≤4 pages) and the eleven-state core table; rendered to `.pdf` by `scripts/build_pdfs.py` |
 | `docs/STATEFRAME_DECK.pdf` | The 16-slide `/deck`, rendered by `scripts/build_pdfs.py` |
+| `docs/MODEL_AND_ASSUMPTIONS.pdf` | The Model & Assumptions Overview with rendered equations, by `scripts/build_pdfs.py` |
 | `docs/SMALL_HOMES_LAB.md` | Lab method: hosts, options, uncertainty, core-engine gap |
 | `docs/NH_PORTABILITY.md` | New Hampshire as the lower-data portability test |
 | `docs/DATA_PROVENANCE.md` | Sources, vintages, cleaning, and privacy |

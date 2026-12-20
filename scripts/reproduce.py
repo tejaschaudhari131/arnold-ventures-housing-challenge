@@ -38,6 +38,8 @@ def main() -> None:
     run(PYTHON, "-m", "pytest")
     run(PYTHON, "-m", "pytest", "tests/browser/judge_path.py")
     run(PYTHON, "-m", "src.cli", "report", "--out", "output")
+    # Recompute every state's default-view judge audit and compare it to the committed file.
+    run(PYTHON, "-m", "src.model.audit")
     run(PYTHON, "-m", "src.lab.results")
     run(PYTHON, "-m", "scripts.check_numbers", "--regenerated")
 
