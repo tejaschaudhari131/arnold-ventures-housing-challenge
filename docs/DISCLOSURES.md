@@ -84,6 +84,7 @@ Direct dependencies are pinned in `requirements.txt`. `tests/test_licenses.py` r
 | packaging (pytest) | Apache-2.0 or BSD | Dev, transitive | Not imported by the app |
 | Pygments (pytest 9) | BSD-2-Clause | Dev, transitive | Not imported by the app |
 | Playwright 1.57.0 | Apache-2.0 | Dev (browser tests and `scripts/build_pdfs.py`) | Pinned in `tests/browser/requirements.txt`; not imported by the app |
+| latex2mathml 3.81.1 | MIT | Dev (`scripts/build_pdfs.py` only) | Renders the LaTeX in `MODEL_AND_ASSUMPTIONS.pdf` as MathML; no dependencies; not imported by the app |
 
 The web client has no npm dependencies, no chart library, and no remote font. Python's standard library serves HTTP. There is no Flask, FastAPI, or copyleft package. pandas is not imported by the app; `requirements-dev.txt` pins it for the CSV test only, because NumPy's license expression includes CC0.
 
