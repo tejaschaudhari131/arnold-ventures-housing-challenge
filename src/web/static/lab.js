@@ -2400,6 +2400,9 @@
     if (api) {
       var sid = whyDoc.scenario;
       var fips = whyDoc.county && whyDoc.county.fips;
+      var row = fips ? countyRow(fips) : null;
+      var band = bandOf(row && row.results[sid]);
+      var hasBand = band.status !== "reference" && band.status !== "unavailable";
       return api.funnelHtml({
         sid: sid,
         funnel: funnel,
@@ -2409,8 +2412,10 @@
         prefix: fips ? "counties." + fips + ".results." + sid + ".funnel" : "statewide.results." + sid + ".funnel",
         middle: whyDoc.result && whyDoc.result.delivery,
         middlePath: fips ? "counties." + fips + ".results." + sid + ".central" : "statewide.results." + sid + ".central",
-        low: null,
-        high: null,
+        low: hasBand ? band.lo : null,
+        high: hasBand ? band.hi : null,
+        lowPath: "counties." + fips + ".results." + sid + ".p10",
+        highPath: "counties." + fips + ".results." + sid + ".p90",
         feesLotHomes: whyDoc.result && whyDoc.result.host_delta,
         feesPath: fips ? "counties." + fips + ".results.fees.host_delta" : "statewide.results.fees.host_delta",
         collapseSteps: window.matchMedia && window.matchMedia("(max-width: 600px)").matches

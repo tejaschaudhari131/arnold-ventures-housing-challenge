@@ -68,8 +68,8 @@ def takeaways(result: dict[str, Any], weights: dict[str, float] | None = None) -
                 f"{SHORT[lead]} drive most of the package in {name}: {_homes(shares[lead])} of "
                 f"{_homes(pack)} extra homes ({_pct(shares[lead], pack)}), using a fair-share "
                 "(Shapley) split of the package."
-            ) if lead == "adu" else (
-                f"{SHORT[lead]} contributes the most to the package in {name}: {_homes(shares[lead])} of "
+            ) if lead == "adu" and shares[lead] > pack / 2 else (
+                f"{SHORT[lead]} {'contribute' if lead == 'adu' else 'contributes'} the most to the package in {name}: {_homes(shares[lead])} of "
                 f"{_homes(pack)} extra homes ({_pct(shares[lead], pack)}), using a fair-share "
                 "(Shapley) split of the package."
             ),
@@ -81,7 +81,12 @@ def takeaways(result: dict[str, Any], weights: dict[str, float] | None = None) -
         gap = pack - summed
         if abs(gap) >= max(1.0, 0.01 * abs(summed)):
             verb = "more" if gap > 0 else "fewer"
-            if gap < 0:
+            if gap < 0 and weights and any(float(weights.get(rid, 1.0)) < 1 for rid in active):
+                why = (
+                    "The one-at-a-time runs use full strength, but this package sets at least one reform "
+                    "below 100 percent. Reforms that share a lot are also counted once."
+                )
+            elif gap < 0:
                 why = "The reforms overlap: some lots could use more than one reform but are counted once."
             elif {"fees", "parking"} & set(active):
                 why = (
