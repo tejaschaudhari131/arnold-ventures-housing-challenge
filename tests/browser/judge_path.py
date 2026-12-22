@@ -255,3 +255,10 @@ def test_impact_note_shows_pay_and_rent_and_flags_bad_links(page: Page):
     expect(page.locator("#print-brief")).to_be_enabled()
     page.goto("/brief?st=PA&on=adu,bogus")
     expect(page.locator("#state-notice")).to_contain_text("Skipped unknown bills: bogus")
+
+
+def test_county_why_drawer_shows_the_county_range(page: Page):
+    page.goto("/lab?st=PA&on=mm,fees,adu,parking&county=42003")
+    page.locator("#why-toggle").click()
+    total = page.locator("#why .funnel-total")
+    expect(total).to_contain_text(re.compile(r"\+1,549 homes, likely 657–1,977 homes"))

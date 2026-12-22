@@ -1468,6 +1468,7 @@ def simulate_state(
             neutral=neutral,
             sigma_scale=sigma_scale,
             include_build_lags=include_build_lags,
+            reform_weights=reform_weights,
         )
     return stamp_tree(payload)
 
@@ -1483,8 +1484,12 @@ def package_decomposition(
     neutral: bool = False,
     sigma_scale: float = 1.0,
     include_build_lags: bool = True,
+    reform_weights: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
     """Ordered steps and Shapley weights from the 32 subset runs.
+
+    A reform that is "on" in a subset runs at its weight in ``reform_weights``
+    (full strength when missing), so the shares describe the package on screen.
 
     Both sum to the full package. The same parameter draw is used for every
     subset, so an uncertainty loop can call this once per draw (common random
@@ -1495,11 +1500,12 @@ def package_decomposition(
     unknown = [name for name in sequence if name not in names]
     if unknown or len(sequence) != len(names):
         raise ValueError("order must be a permutation of the five reforms")
+    mix = {name: float((reform_weights or {}).get(name, 1.0)) for name in names}
     totals: dict[tuple[int, ...], float] = {}
 
     def run(bits: tuple[int, ...]) -> float:
         if bits not in totals:
-            weights = {name: float(bit) for name, bit in zip(names, bits)}
+            weights = {name: mix[name] if bit else 0.0 for name, bit in zip(names, bits)}
             result = simulate_state(
                 fixtures,
                 assumptions,

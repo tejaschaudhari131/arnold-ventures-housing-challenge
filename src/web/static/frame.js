@@ -90,9 +90,9 @@
   }
 
   function rangeSpans(lowPath, highPath, low, high) {
-    var a = Number(low);
-    var b = Number(high);
-    if (!isFinite(a) || !isFinite(b)) return "Likely range unavailable";
+    var a = numOrNull(low);
+    var b = numOrNull(high);
+    if (a == null || b == null) return "Likely range unavailable";
     var joiner = a <= 0 || b <= 0 ? " to " : "–";
     return bind(lowPath, homes(a)) + joiner + bind(highPath, homes(b));
   }
@@ -326,7 +326,9 @@
     }
     var totalRow = "<tr class=\"funnel-total\"><th scope=\"row\">Extra homes by " + esc(endYear) + "</th>" +
       "<td colspan=\"2\"></td><td><strong>" + homeSpan(opts.middlePath || ("statewide.results." + sid + ".central"), opts.middle) +
-      "</strong>, likely " + rangeSpans(opts.lowPath, opts.highPath, opts.low, opts.high) + " homes</td></tr>";
+      "</strong>" + (numOrNull(opts.low) == null || numOrNull(opts.high) == null
+        ? " (likely range unavailable)"
+        : ", likely " + rangeSpans(opts.lowPath, opts.highPath, opts.low, opts.high) + " homes") + "</td></tr>";
     var caption = "From legal to built: " + (opts.stateName || "") + ", " + (opts.label || sid) +
       ". Steps 1–4 in lots; result, other channels and total in homes; with and without the reform";
     var scopeNote = funnel.scope === "package_combined_lots"

@@ -224,6 +224,9 @@ if (Frame.FUNNEL_UNAVAILABLE.indexOf("Funnel not available") < 0) throw new Erro
 const screening = Frame.funnelHtml({ screening: true });
 if (screening.indexOf(Frame.FUNNEL_UNAVAILABLE) < 0) throw new Error("screening funnel html");
 
+if (Frame.rangeSpans("a", "b", null, null) !== "Likely range unavailable") throw new Error("null range shown as zero");
+if (!/>0</.test(Frame.rangeSpans("a", "b", 0, 5))) throw new Error("a real zero must still be shown");
+
 const banned = ["74114", "74,114", "18023", "18,023", "13892", "13,892", "12188", "12,188"];
 for (const file of ["src/web/static/lab.js", "src/web/static/frame.js", "src/web/static/brief.js", "src/web/static/lab.html", "src/web/static/brief.html", "src/web/static/app.js"]) {
   const text = read(file);

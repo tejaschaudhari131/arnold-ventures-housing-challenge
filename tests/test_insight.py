@@ -143,3 +143,21 @@ def test_view_rejects_a_bad_recipe(tmp_path):
     path.write_text("[1, 2]", encoding="utf-8")
     with pytest.raises(SystemExit):
         cli_main(["view", "--recipe", str(path), "--out", str(tmp_path)])
+
+
+def test_package_split_follows_partial_reform_weights():
+    weights = {"adu": 0.5, "parking": 0.0}
+    result = APP.simulate({"state": "PA", "reforms": weights})
+    package = result["scenarios"]["combined"]["incremental_completions"]
+    decomposition = result["decomposition"]
+    assert decomposition["total"] == pytest.approx(package)
+    assert sum(row["shapley"] for row in result["package_split"]["rows"]) == pytest.approx(package)
+    assert decomposition["shapley"]["parking"] == pytest.approx(0.0)
+    assert result["package_split"]["sum_of_homes"] == round(package)
+    full = APP.simulate({"state": "PA"})["decomposition"]["shapley"]
+    assert decomposition["shapley"]["adu"] < full["adu"]
+    items = {item["id"]: item["text"] for item in takeaways(result, weights)}
+    assert "below 100 percent" in items["interaction"]
+    half = {"adu": 0.5}
+    lead = takeaways(APP.simulate({"state": "PA", "reforms": half}), half)[0]["text"]
+    assert lead.startswith("ADUs contribute the most to the package in Pennsylvania: 15,224 of 30,881 extra homes (49%)")
